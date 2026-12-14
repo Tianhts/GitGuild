@@ -37,3 +37,4 @@ backend/.cache/
 # Rust Build artifacts
 target/
 **/*.rs.bk
+.playwright-mcp/
