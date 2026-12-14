@@ -33,6 +33,8 @@ Saat mengubah geometri kantor, pencahayaan, animasi kamera, atau monitor, lakuka
 
 Workflow [Verify frontend](../.github/workflows/verify-frontend.yml) menjalankan tes Node.js, memasang Chromium dengan `npm run test:e2e:install -- --with-deps`, lalu menjalankan E2E terhadap hasil build. Saat job gagal, laporan dan bukti browser yang tersedia diunggah sebagai artefak `playwright-diagnostics`. [Playwright CI](https://playwright.dev/docs/ci)
 
+Runner dikunci ke `ubuntu-24.04` karena Playwright 1.60.0 mendukung instalasi dependensi Chromium pada versi tersebut. Run #2 berhenti sebelum E2E karena `ubuntu-latest` memilih Ubuntu 26.04. Saat menaikkan versi runner, periksa kompatibilitas versi Playwright yang tercatat di lockfile. [Log run #2](https://github.com/Tianhts/GitGuild/actions/runs/49234865897/job/151467203804#step:6:1)
+
 ## Peran Playwright MCP
 
 Playwright Test menyimpan skenario dan assertion yang dapat diulang oleh developer atau CI. Playwright MCP menyediakan akses browser untuk eksplorasi oleh asisten koding. Gunakan MCP bila konektor tersedia, misalnya untuk memeriksa fokus kamera, keterbacaan label, atau desain ponsel setelah perubahan. [Playwright MCP](https://github.com/microsoft/playwright-mcp)
