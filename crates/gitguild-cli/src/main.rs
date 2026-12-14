@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use gitguild_core::schema::AgentEvent;
 use gitguild_core::sentry::SecuritySentry;
 use serde_json::json;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
