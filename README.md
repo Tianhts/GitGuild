@@ -2,13 +2,13 @@
 
 Kantor IT dengan lima pekerja: Profiler → Secret Sentry → Market Radar → Gap Analyst → Mission Architect. Backend mengumpulkan bukti statis dan menghasilkan blueprint perbaikan; frontend memutar ulang hasilnya di kantor 3D.
 
-Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUCT.md), dan [panduan Playwright](docs/PLAYWRIGHT.md).
+Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUCT.md), [rencana backend Rust](docs/RUST_BACKEND.md), dan [panduan Playwright](docs/PLAYWRIGHT.md).
 
 ## Status migrasi Rust
 
-**Diverifikasi 2026-12-14: `backend/` belum boleh dihapus jika pipeline lima pekerja masih diperlukan.** Workspace `crates/` adalah implementasi Rust awal, belum pengganti lengkap backend Python.
+Folder `backend/` sudah dihapus. Workspace `crates/` menyediakan audit lokal awal dengan Profiler dan Sentry. Gunakan tiga demo sintetis untuk mencoba replay lima meja.
 
-| Fungsi | Backend Python | Rust saat ini |
+| Fungsi | Target backend | Rust saat ini |
 | --- | --- | --- |
 | Profiler | CCN rata-rata/p90/maksimum, NLOC, fungsi, stack, test/CI | Jumlah file/baris serta deteksi test/CI dasar; CCN dan stack belum ada |
 | Secret Sentry | Laporan temuan, hygiene, batas inspeksi, scope, dan redaksi | Pencocokan beberapa pola serta jumlah temuan; belum setara |
@@ -19,11 +19,9 @@ Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUC
 
 Uji fixture Rust menghasilkan `total_lines`/`total_files`, sedangkan UI membaca `total_nloc`/`total_files_analyzed` dan distribusi CCN. Sentry Rust hanya mengirim `findings_count`; UI memerlukan laporan temuan dan scope. Fixture workflow juga belum terdeteksi oleh Rust pada Windows. Parsing JSONL saja belum membuktikan kesetaraan fungsi.
 
-`cargo test --workspace --offline` lulus satu unit test; backend Python lulus 43 test. Audit percobaan dijalankan di direktori `.qa/` terpisah karena perintah Rust `audit` saat ini menimpa `public/events.jsonl` relatif terhadap direktori kerja. Data replay publik proyek tidak diubah oleh verifikasi ini.
+`cargo test --workspace --locked --offline` lulus satu tes unit. Jalankan audit percobaan di direktori `.qa/` terpisah karena perintah Rust `audit` menimpa `public/events.jsonl` relatif terhadap direktori kerja.
 
-Salinan snapshot di `data/hn_jobs_snapshot.json` identik dengan `backend/data/hn_jobs_snapshot.json`, tetapi matcher Python masih membaca salinan di `backend/data/`. `generate.py` juga masih memanggil `backend/pipeline.py`. Pertahankan file tersebut sampai semua pemanggil dan lima tahap berhasil dipindahkan serta diuji dengan kontrak UI yang sama.
-
-Python tidak wajib untuk memanggil API AI. Alasan mempertahankan backend di checkout ini adalah migrasinya belum lengkap. Penanganan galat juga harus ditulis eksplisit pada kedua bahasa: `unwrap()`/`expect()` di Rust dapat panic, sedangkan backend Python saat ini sudah memiliki validasi Pydantic dan fallback.
+Snapshot di `data/hn_jobs_snapshot.json` tersedia untuk Market Radar. `generate.py` masih menuju pipeline yang sudah dihapus. Pakai CLI Cargo sebagai titik masuk pengembangan Rust.
 
 ## Jalankan frontend
 
@@ -49,50 +47,13 @@ Frontend memakai `src/main.js`. `base.css` menyimpan layout dasar, `style.css` m
 
 ## Jalankan backend
 
-Python **3.11+** dan Git diperlukan. Versi dependensi dipin dari lingkungan yang diuji; tidak diperbarui secara massal tanpa verifikasi.
+Ikuti [langkah menjalankan CLI Rust awal](docs/INSTRUCT.md#cli-rust-awal) untuk audit lokal. Impor JSONL percobaan melalui **Impor replay**. CLI saat ini berjalan tanpa `.env`. Desain konfigurasi `GEMINI_API_KEY`, `GEMINI_MODEL`, dan fallback tanpa LLM ada di [rancangan `.env`](docs/RUST_BACKEND.md#rancangan-env).
 
-```powershell
-py -m venv backend/venv
-.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-if (-not (Test-Path -LiteralPath 'backend/.env')) { Copy-Item backend/.env.example backend/.env }
-```
-
-Jika `.env` sudah ada, pertahankan isinya. Template tidak memerlukan API key.
-
-Audit direktori yang sudah tersedia. **Output harus di luar direktori target**; contoh ini membaca `backend/` dan menulis ke `.qa/`:
-
-```powershell
-.\backend\venv\Scripts\python.exe -B backend/pipeline.py --repo local/devradar --local-path backend --output .qa/events.jsonl
-```
-
-Audit repositori publik milik sendiri atau yang Anda diizinkan memeriksa; ganti `YOUR_USERNAME/YOUR_REPO` dengan repo yang sesuai:
-
-```powershell
-.\backend\venv\Scripts\python.exe -B backend/pipeline.py --repo YOUR_USERNAME/YOUR_REPO --confirm-ownership
-```
-
-Untuk contoh audit lokal, impor `.qa/events.jsonl` melalui **Impor replay**. Output remote secara default di `public/`, sehingga dapat dipilih melalui **Hasil pipeline lokal**. Repo publik diambil sekali melalui shallow clone HTTPS dan inventori yang sama dipakai Profiler/Sentry/Architect. Implementasi ini tidak memerlukan PyGithub atau token GitHub. Repo privat belum didukung. `generate.py` menjadi pintasan CLI pipeline; tidak menimpa source atau `.env`.
-
-Direktori output berisi `events.jsonl`, `analysis_state.json`, dan `MISSION_CHALLENGE.md`. Nama berkas event tidak boleh berbenturan dengan dua artefak lain. Repo target tidak ditulis, dependensinya tidak dipasang, dan PR tidak dibuat. Jika seluruh DevRadar dipilih sebagai target lokal, pilih output di direktori lain, bukan `public/` di dalam target.
-
-Gemini hanya aktif bila **keduanya** dikonfigurasi di `backend/.env`:
-
-```dotenv
-GEMINI_API_KEY=
-GEMINI_MODEL=
-```
-
-Pilih model yang tersedia pada akun Anda dan periksa [kuota aktif AI Studio](https://aistudio.google.com/rate-limit). Tidak ada jaminan semua model memiliki kuota gratis; batas berlaku per proyek dan model. Ketentuan data berbeda menurut tier; periksa [harga dan penggunaan data Gemini](https://ai.google.dev/gemini-api/docs/pricing). Jangan menaruh key dalam variabel `VITE_*` atau folder `public/`.
-
-Simpan konfigurasi Gemini di `backend/.env` lokal yang diabaikan Git. `backend/.env.example` menyediakan nama variabel untuk setup.
-
-LLM hanya menerima metrik agregat, prioritas yang telah dipilih, dan nama skill dari taksonomi; isi source, manifes, nama repo, path, temuan credential, serta pesan commit tidak dikirim. Kekuatan, gap, prioritas, langkah blueprint, dan path berasal dari aturan. Prioritas keamanan selalu memakai template. Jika SDK, koneksi, kuota, model, atau validasi output gagal, template menghasilkan misi. Cache misi disimpan lokal di `backend/.cache/missions/`.
-
-## Alur dan kontrak
+## Alur dan kontrak yang dituju
 
 ```text
 Repo publik yang diizinkan / direktori lokal
-  → Meja 1: Lizard + bukti test/CI/dependensi + pola commit
+  → Meja 1: NLOC/CCN + bukti test/CI/dependensi
   → Meja 2: Secret Sentry → temuan tersamarkan + hygiene + batas cakupan
   → Meja 3: Market Radar → pencocokan kata kunci pada snapshot lokal
   → Meja 4: Gap Analyst → prioritas deterministik / perumusan Gemini opsional
@@ -115,14 +76,14 @@ Contoh satu baris event versi 2.0:
 - Event v1 dipetakan berdasarkan identitas: Profiler → meja 1, Market → meja 3, Gap Analyst → meja 4. Versi sumber dan posisi lama tetap disimpan sebagai metadata migrasi.
 - `run_id` dan `repo` konsisten dalam satu replay; `event_id` unik.
 - `duration_ms` mengatur durasi presentasi replay, bukan selisih timestamp. Frontend membatasinya ke 600–8.000 ms per event. `audit_duration_ms` pada payload menyimpan waktu audit sesungguhnya.
-- Backend memvalidasi event dengan Pydantic lalu mengganti output secara atomik. Error menghasilkan event `ERROR` dengan informasi aman untuk ditampilkan.
+- Produsen Rust yang direncanakan memvalidasi event bertipe dan menerbitkan satu direktori output lengkap per run. Tahap yang gagal menghasilkan event `ERROR` dengan informasi aman untuk ditampilkan.
 - UI mengisi teks hasil melalui `textContent`, bukan menyisipkan payload sebagai HTML.
 
 State `2.0` membawa `metrics`, `stack`, `security`, `market`, `synthesis`, dan `mission`. Model dibekukan, koleksi tahap memakai tuple/mapping immutable, dan tahap berikutnya membuat state baru. Eksekusi berurutan; persoalan utama yang diselesaikan adalah konsistensi kontrak, bukan race condition paralel.
 
 Prioritas: **temuan keamanan → bukti test belum ada → fungsi CCN tinggi → konfigurasi CI belum ada → evaluasi teknologi → pemeliharaan**. Ketidakcocokan snapshot tidak menjadi kewajiban memasang Redis/Docker.
 
-## Secret Sentry dan Mission Architect
+## Target Secret Sentry dan Mission Architect
 
 Sentry memeriksa current files dalam batas inspeksi. Pada repo Git, hanya file yang terlacak di index ikut diperiksa; `.env` lokal yang untracked tidak dipindai. Pada folder tanpa Git, scope `local_files_tracking_unavailable` ditampilkan eksplisit. Git history tidak dipindai.
 
@@ -136,7 +97,7 @@ API key Firebase Web dapat berupa identitas proyek yang memang publik ketika dib
 
 Architect menghasilkan panduan Markdown deterministik, bukan menerapkan patch. Setiap langkah memiliki `path_status`: `existing` (bukti inventori), `create` (usulan file baru), atau `not_applicable` (tindakan manual, `path: null`). Path absolut/traversal ditolak. File di luar cakupan tidak boleh diklaim baru hanya karena tidak ada di inventori. Artefak memuat `run_id`; jika run gagal sebelum Architect selesai, UI tidak menawarkan blueprint lama. Artefak lama di disk tetap mempunyai identitas run lama dan tidak dihapus otomatis.
 
-## Apa yang benar-benar diukur
+## Metrik dan batas audit yang dituju
 
 Meja 1 menyimpan rata-rata CCN, p90, maksimum, jumlah fungsi CCN >15, jumlah fungsi, NLOC, dan jumlah file. CCN rendah pada sampel kecil tidak otomatis berarti kualitas kode tinggi.
 
@@ -158,7 +119,7 @@ Ini pembatasan audit MVP, bukan isolasi OS untuk input yang sepenuhnya bermusuha
 
 ## Snapshot pasar
 
-`backend/data/hn_jobs_snapshot.json` berisi **8 deskripsi sintetis** bertanggal 2026-11-28. Demo browser mempunyai angka contoh sendiri, juga diberi label ilustratif. Angka keduanya tidak boleh dipresentasikan sebagai temuan HN aktual.
+`data/hn_jobs_snapshot.json` berisi **8 deskripsi sintetis** bertanggal 2026-11-28. Demo browser mempunyai angka contoh sendiri, juga diberi label ilustratif. Angka keduanya tidak boleh dipresentasikan sebagai temuan HN aktual.
 
 Untuk beralih ke data nyata, ganti snapshot dengan entri terkurasi:
 
@@ -183,12 +144,12 @@ Jumlah sampel harus sesuai jumlah entri. Setiap entri `curated` wajib memiliki U
 | Three.js, OrbitControls, CSS2DRenderer | Tersedia; kantor 3D dan label tajam |
 | GSAP | Tersedia; transisi kamera |
 | Vite + lockfile npm | Tersedia; build statis, dependensi dipin |
-| Python, Git, Lizard, Pydantic, dotenv | Pipeline MVP; Git/Python perlu tersedia di mesin penghasil event |
+| Rust, Cargo, dan lockfile | CLI Rust awal tersedia untuk audit direktori lokal |
 | Snapshot lowongan asli + URL + tanggal + metodologi | **Masih perlu dikurasi** sebelum membuat klaim pasar |
 | Pengukuran di laptop/perangkat target | Perlu untuk menetapkan target FPS/RAM yang dapat dipertanggungjawabkan |
 | Blender + GLB/glTF | Opsional untuk furnitur/karakter yang lebih realistis; scene saat ini dibuat dari geometri lokal |
 | [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) | Opsional; aset 3D berlisensi CC0, belum digunakan oleh scene ini |
-| `google-genai` + akun AI Studio | Opsional; bukan syarat menjalankan demo/pipeline |
+| Gemini HTTP + akun AI Studio | Integrasi opsional yang direncanakan setelah pipeline deterministik tersedia |
 | Gitleaks / pemindai history yang teruji | Opsional untuk memeriksa riwayat; belum dijalankan Sentry MVP |
 | Redis, database, WebSocket, VPS | Belum diperlukan untuk replay statis MVP |
 | Akses repo privat/API metadata GitHub | Fitur berikutnya jika dibutuhkan; jangan menaruh token di browser |
@@ -201,7 +162,7 @@ Peningkatan visual mempertahankan kantor luas serta tema pengguna: lima karakter
 npm.cmd test
 npm.cmd run test:e2e:install
 npm.cmd run test:e2e
-.\backend\venv\Scripts\python.exe -B -m unittest discover -s backend/tests -v
+cargo test --workspace --locked
 ```
 
 Pemasangan Chromium diperlukan saat setup awal. Suite Playwright menjalankan build Vite dan menguji lima meja, replay, impor v1 dan JSONL rusak, unduh blueprint, viewport ponsel, serta fallback WebGL. [Panduan pengujian dan artefak CI](docs/PLAYWRIGHT.md)
