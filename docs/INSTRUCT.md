@@ -1,236 +1,101 @@
-# INSTRUCTIONS — DevRadar Office
+# Runbook pengembangan GitGuild
 
-Panduan operasional: menyiapkan lingkungan, menjalankan, menguji, dan men-deploy. Perintah ditulis untuk **Windows PowerShell** dari `C:\PROYEK\DevRadar`.
+Jalankan perintah dari root repo. Contoh memakai PowerShell dan `npm.cmd`. Di Linux atau macOS, gunakan `npm` dan path executable sesuai sistem.
 
-Tag: `[IMPLEMENTED]` sudah bisa dijalankan sekarang, `[PLANNED]` belum ada kodenya dan panduan ini adalah target.
+## Mulai dari checkout
 
-## 1. Prasyarat
+### Frontend dan replay
 
-| Alat | Versi | Cek |
-|---|---|---|
-| Node.js | LTS terbaru (20 atau lebih baru) | `node -v` |
-| Python | 3.10 atau lebih baru | `python --version` |
-| Git | 2.40 atau lebih baru | `git --version` |
-
-## 2. Menyiapkan frontend [IMPLEMENTED]
+Gunakan Node.js 22 versi 22.12 atau lebih baru, npm, dan Git. Pasang versi dependensi dari lockfile, lalu jalankan Vite.
 
 ```powershell
-cd C:\PROYEK\DevRadar
-npm install
-npm run dev
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Buka `http://localhost:5173`. Jangan membuka `index.html` langsung dengan `file://`; modul ES dan pengambilan berkas membutuhkan server.
+Buka alamat yang dicetak Vite, biasanya `http://localhost:5173`. Pilih satu demo, jalankan replay, dan unduh blueprint setelah Architect selesai. Tiga demo di `public/demo/` merupakan fixture sintetis yang siap dipakai tanpa API key. Gunakan **Impor replay** untuk memeriksa output audit lokal.
 
-Untuk versi terbaru dependensi utama: `npm install three gsap` dan `npm install -D vite`, lalu kunci versi lewat `package.json`.
+### Pipeline Python lengkap
 
-## 3. Menyiapkan backend [PLANNED]
+Gunakan Python 3.11+ dan Git. Buat lingkungan virtual jika belum ada.
 
 ```powershell
-cd C:\PROYEK\DevRadar\backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+py -m venv backend/venv
+.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 ```
 
-Jika PowerShell menolak mengaktifkan venv, jalankan sekali: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, lalu ulangi.
-
-`backend/requirements.txt`:
-
-```text
-lizard
-PyGithub
-httpx
-pydantic>=2
-google-genai
-python-dotenv
-pytest
-```
-
-Setelah terpasang dan berjalan baik, kunci versi dengan `pip freeze > requirements.lock.txt`.
-
-### Konfigurasi `backend/.env`
-
-Salin contoh lalu isi:
+Untuk audit lokal, pilih direktori sendiri dan tulis output ke luar direktori yang dipindai. Contoh ini membaca `src/`, sehingga `.qa/audit/` merupakan lokasi keluaran yang terpisah.
 
 ```powershell
-Copy-Item .env.example .env
+.\backend\venv\Scripts\python.exe -B backend/pipeline.py --repo local/gitguild-src --local-path src --output .qa/audit/events.jsonl
 ```
 
-| Variabel | Wajib | Keterangan |
-|---|---|---|
-| `GEMINI_API_KEY` | tidak | Kunci dari Google AI Studio. Kosong = agent 4 memakai mode aturan |
-| `GEMINI_MODEL` | tidak | Nama model. Periksa model dan kuota gratis terbaru di AI Studio, karena bisa berubah |
-| `GITHUB_TOKEN` | tidak | Token baca-saja untuk menaikkan batas API. Tanpa token, batasnya sangat rendah |
-| `MAX_REPO_SIZE_MB` | tidak | Bawaan 100 |
-| `CLONE_TIMEOUT_S` | tidak | Bawaan 60 |
-
-`.env.example` hanya berisi nama variabel dengan nilai kosong. **Jangan pernah mengomit `.env`.**
-
-## 4. Menjalankan pipeline [PLANNED]
+Untuk repo publik GitHub milik sendiri atau yang diizinkan, ganti `OWNER/REPO` dengan identitas repo.
 
 ```powershell
-cd C:\PROYEK\DevRadar\backend
-.\venv\Scripts\Activate.ps1
-
-# Run penuh untuk satu repo (publik, milik Anda atau repo demo)
-python pipeline.py username/nama-repo
-
-# Tanpa LLM (hanya aturan)
-python pipeline.py username/nama-repo --no-llm
-
-# Simpan sebagai run demo bernama (untuk Demo Mode di situs)
-python pipeline.py username/nama-repo --demo
+.\backend\venv\Scripts\python.exe -B backend/pipeline.py --repo OWNER/REPO --confirm-ownership --output .qa/audit/events.jsonl
 ```
 
-Keluaran:
+Run lengkap menghasilkan `events.jsonl`, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam direktori keluaran. Buka JSONL melalui **Impor replay**. Cocokkan `run_id` untuk memastikan artefak berasal dari run yang sama, terutama setelah kegagalan.
 
-| Berkas | Keterangan |
-|---|---|
-| `public/events.jsonl` | Run terbaru (atau `public/demo/<owner>__<repo>/events.jsonl` dengan `--demo`) |
-| `backend/output/<owner>__<repo>/MISSION_CHALLENGE.md` | Misi hasil agent 5 |
-| `backend/output/<owner>__<repo>/state.json` | State akhir untuk debugging |
+Mode aturan aktif saat `GEMINI_API_KEY` atau `GEMINI_MODEL` kosong. Jika memakai Gemini, isi kedua variabel secara lokal lewat environment atau `backend/.env` berdasarkan [contoh konfigurasi](../backend/.env.example). Gunakan model yang tersedia pada proyek Anda. [Kuota AI Studio](https://aistudio.google.com/rate-limit)
 
-Setelah selesai, muat ulang `http://localhost:5173`; frontend memutar `events.jsonl` secara berurutan.
+### CLI Rust awal
 
-Aturan penggunaan: hanya repo publik milik Anda atau repo demo. Jangan memindai repo orang lain secara massal.
-
-## 5. Menjalankan tes [PLANNED]
+Pakai toolchain Rust dan `Cargo.lock` untuk memeriksa implementasi awal. Jalankan audit dari direktori kerja terpisah karena `audit` membuat `public/events.jsonl` relatif terhadap direktori kerja.
 
 ```powershell
-cd C:\PROYEK\DevRadar\backend
-.\venv\Scripts\Activate.ps1
-pytest
-```
-
-Tes wajib lulus sebelum push. Tes kebocoran memastikan tidak ada pola secret di berkas keluaran.
-
-## 6. Memperbarui data pasar [PLANNED]
-
-1. Kurasi lowongan dari thread "Who is hiring" terbaru (Hacker News) secara manual atau semi-manual.
-2. Ekstrak skill per lowongan memakai `data/taxonomy.json`. Simpan hanya hasil ekstraksi (`id`, `source_url`, `skills`), bukan teks lowongan penuh.
-3. Perbarui `snapshot_date`, `source`, dan `job_count`.
-4. Jalankan `pytest`, lalu buat ulang run demo.
-
-Lakukan kira-kira tiap bulan agar data tidak usang.
-
-## 7. Daftar repo demo [PLANNED]
-
-`public/demo/index.json` berisi repo yang boleh dipilih pengunjung:
-
-```json
-{
-  "schema_version": "2.0",
-  "demos": [
-    { "repo": "owner/name", "label": "Contoh bersih", "path": "demo/owner__name/events.jsonl" }
-  ]
+$projectRoot = (Get-Location).Path
+$auditDir = Join-Path $projectRoot '.qa/rust-audit'
+New-Item -ItemType Directory $auditDir -Force | Out-Null
+Push-Location $auditDir
+try {
+    cargo run --manifest-path (Join-Path $projectRoot 'Cargo.toml') --locked -p gitguild-cli -- audit --path (Join-Path $projectRoot 'src')
+} finally {
+    Pop-Location
 }
 ```
 
-Siapkan minimal tiga: satu repo bersih, satu dengan temuan kebocoran (gunakan fixture dengan secret palsu, bukan repo orang lain), dan satu tanpa `.gitignore`.
+Hasil percobaan ada di `.qa/rust-audit/public/events.jsonl` dan berisi empat event Profiler dan Sentry. Gunakan pipeline Python jika memerlukan hasil hingga Architect.
 
-## 8. Deploy ke GitHub Pages [PLANNED]
+## Tes sebelum review
 
-### 8.1 Atur base path di `vite.config.js`
-
-```js
-import { defineConfig } from 'vite';
-
-export default defineConfig({
-  // Situs proyek: https://USER.github.io/NAMA-REPO/  -> base '/NAMA-REPO/'
-  // Situs pengguna: https://USER.github.io/          -> base '/'
-  base: '/NAMA-REPO/',
-});
-```
-
-### 8.2 Alur kerja `.github/workflows/deploy.yml`
-
-```yaml
-name: Deploy
-on:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-```
-
-Periksa versi terbaru tiap action di halaman resminya sebelum dipakai.
-
-### 8.3 Aktifkan di GitHub
-
-Settings, lalu Pages, lalu Build and deployment, lalu Source: **GitHub Actions**. Setiap push ke `main` akan membangun dan menerbitkan ulang situs.
-
-### 8.4 Daftar periksa sebelum push
-
-- [ ] `git status` tidak menunjukkan `backend/.env`, `backend/venv`, `backend/output`, atau `node_modules`.
-- [ ] `pytest` lulus, termasuk tes kebocoran.
-- [ ] `public/events.jsonl` dan `public/demo/**` tidak berisi secret (jalankan pipeline pada repo DevRadar sendiri).
-- [ ] Hanya repo yang Anda miliki atau repo demo yang muncul di `public/`.
-
-## 9. `.gitignore` yang dianjurkan
-
-```text
-node_modules/
-dist/
-.env
-.env.*
-!.env.example
-backend/venv/
-backend/output/
-__pycache__/
-*.pyc
-.DS_Store
-```
-
-## 10. Pemecahan masalah
-
-| Gejala | Penyebab umum | Solusi |
-|---|---|---|
-| Layar kosong, galat modul di konsol | Dibuka lewat `file://` atau `npm install` belum dijalankan | Jalankan `npm run dev` dan buka alamat localhost |
-| Adegan 3D tidak muncul atau lambat | WebGL nonaktif atau GPU lemah | Aktifkan akselerasi perangkat keras; pilih kualitas Rendah di toolbar adegan |
-| `events.jsonl` 404 | Pipeline belum dijalankan atau berkas tidak di `public/` | Jalankan pipeline, periksa jalur keluaran |
-| Pemutar menolak berkas | `schema_version` tidak cocok | Samakan versi sesuai `docs/DATA_CONTRACT.md` |
-| `RATE_LIMITED` | Batas API GitHub tanpa token | Isi `GITHUB_TOKEN` (token baca-saja) |
-| `REPO_NOT_PUBLIC` | Repo privat atau salah ketik | Periksa nama `owner/repo` |
-| `REPO_TOO_LARGE` atau `CLONE_TIMEOUT` | Repo besar atau koneksi lambat | Naikkan batas di `.env` hanya bila perlu, atau pilih repo lain |
-| `LLM_UNAVAILABLE` | Kunci kosong, kuota habis, atau nama model usang | Tidak fatal: ringkasan memakai aturan. Perbarui `GEMINI_MODEL` setelah mengecek AI Studio |
-| `lizard` tidak ditemukan | venv belum aktif | Aktifkan venv, `pip install -r requirements.txt` |
-| PowerShell menolak `Activate.ps1` | Kebijakan eksekusi | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
-| Situs terbit tapi aset 404 | `base` di `vite.config.js` salah | Samakan dengan nama repo atau `/` untuk situs pengguna |
-
-## 11. Membuat ulang dokumen ini
-
-Berkas dokumentasi dibuat oleh `setup_docs.py` di root proyek.
+Pilih cakupan sesuai perubahan. Kode replay, UI, dan konfigurasi frontend diperiksa dengan perintah berikut.
 
 ```powershell
-python setup_docs.py          # buat berkas yang belum ada, lewati yang sudah ada
-python setup_docs.py --force  # timpa semua (berkas lama dicadangkan ke .bak)
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:e2e:install
+npm.cmd run test:e2e
 ```
+
+Perintah instalasi browser diperlukan pada setup awal. Detail browser, trace, dan screenshot ada di [panduan Playwright](PLAYWRIGHT.md).
+
+Untuk backend atau kontrak lintas lapisan, jalankan suite produsen yang relevan.
+
+```powershell
+cargo test --workspace --locked
+.\backend\venv\Scripts\python.exe -B -m unittest discover -s backend/tests -v
+```
+
+Jika payload berubah, tambahkan atau perbarui fixture sintetis yang dapat dibaca keduanya dan uji sampai nilai yang diharapkan muncul pada panel. Gunakan ID di [registry pekerja](../src/agents.js) dan nama field di [kontrak event](DATA_CONTRACT.md).
+
+## Perbarui snapshot pasar
+
+Matcher Python membaca `backend/data/hn_jobs_snapshot.json`. Kumpulan lokal harus memiliki tanggal, jenis snapshot, sumber, daftar lowongan dengan `text`, dan `sample_size` yang sama dengan jumlah entri. Untuk `snapshot_kind: "curated"`, beri setiap entri `source_url` berawalan HTTPS. Catat periode dan cara memilih sampel agar pembaca dapat menafsirkan hasil pencocokan. Demo browser memiliki data sintetisnya sendiri.
+
+## Build dan verifikasi hosting
+
+`npm.cmd run build` menghasilkan aset statis di `dist/`. Uji build lokal dengan Playwright. Untuk Cloudflare Pages, cocokkan perintah build dan direktori keluaran dengan pengaturan proyek, lalu periksa status dan log build di Cloudflare. Workflow `deploy.yml` di repo saat ini mencatat sinyal melalui output teks. `wrangler.json` di checkout saat ini berisi fragmen non-JSON sehingga perlu diperbaiki sesuai konfigurasi proyek sebelum dipakai Wrangler. [Konfigurasi Git Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/git-integration/)
+
+Gunakan fixture ilustratif untuk publikasi demo. Simpan audit nyata di direktori keluaran lokal dan review file yang akan masuk ke `public/`, karena Vite menyertakan isinya ke build statis.
+
+## Pemecahan masalah
+
+| Gejala | Pemeriksaan |
+| --- | --- |
+| Browser menolak berkas replay | Cek versi, pasangan `agent_id` dan `stage`, satu `run_id` dan `repo` per file, serta JSON yang valid di setiap baris |
+| Hanya dua meja memiliki data | Audit Rust awal baru mencakup Profiler dan Sentry. Pakai fixture lima meja atau pipeline Python untuk menguji output lengkap |
+| Muncul panel fallback | WebGL gagal dibuat. Gunakan panel replay untuk memeriksa data, lalu ikuti panduan diagnostik browser di [Playwright](PLAYWRIGHT.md) |
+| Gemini gagal atau model belum disetel | Lihat `generation_mode` pada hasil Gap Analyst. Run yang melanjutkan dengan aturan membawa `template` |
+| Artefak lama terlihat setelah audit gagal | Cek `run_id` dan status event terakhir, lalu jalankan ke direktori keluaran baru |

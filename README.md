@@ -2,6 +2,29 @@
 
 Kantor IT dengan lima pekerja: Profiler → Secret Sentry → Market Radar → Gap Analyst → Mission Architect. Backend mengumpulkan bukti statis dan menghasilkan blueprint perbaikan; frontend memutar ulang hasilnya di kantor 3D.
 
+Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUCT.md), dan [panduan Playwright](docs/PLAYWRIGHT.md).
+
+## Status migrasi Rust
+
+**Diverifikasi 2026-12-14: `backend/` belum boleh dihapus jika pipeline lima pekerja masih diperlukan.** Workspace `crates/` adalah implementasi Rust awal, belum pengganti lengkap backend Python.
+
+| Fungsi | Backend Python | Rust saat ini |
+| --- | --- | --- |
+| Profiler | CCN rata-rata/p90/maksimum, NLOC, fungsi, stack, test/CI | Jumlah file/baris serta deteksi test/CI dasar; CCN dan stack belum ada |
+| Secret Sentry | Laporan temuan, hygiene, batas inspeksi, scope, dan redaksi | Pencocokan beberapa pola serta jumlah temuan; belum setara |
+| Market Radar | Matcher snapshot bertanggal | Belum diimplementasikan |
+| Gap Analyst / Gemini | Aturan prioritas, Gemini opsional, cache/fallback | Belum diimplementasikan; klien HTTP Gemini belum ada |
+| Mission Architect | Blueprint Markdown dengan path dan kriteria selesai | Belum diimplementasikan |
+| Keluaran | 10 event, state JSON, `MISSION_CHALLENGE.md` | 4 event untuk Profiler dan Sentry; payload belum sesuai field panel UI |
+
+Uji fixture Rust menghasilkan `total_lines`/`total_files`, sedangkan UI membaca `total_nloc`/`total_files_analyzed` dan distribusi CCN. Sentry Rust hanya mengirim `findings_count`; UI memerlukan laporan temuan dan scope. Fixture workflow juga belum terdeteksi oleh Rust pada Windows. Parsing JSONL saja belum membuktikan kesetaraan fungsi.
+
+`cargo test --workspace --offline` lulus satu unit test; backend Python lulus 43 test. Audit percobaan dijalankan di direktori `.qa/` terpisah karena perintah Rust `audit` saat ini menimpa `public/events.jsonl` relatif terhadap direktori kerja. Data replay publik proyek tidak diubah oleh verifikasi ini.
+
+Salinan snapshot di `data/hn_jobs_snapshot.json` identik dengan `backend/data/hn_jobs_snapshot.json`, tetapi matcher Python masih membaca salinan di `backend/data/`. `generate.py` juga masih memanggil `backend/pipeline.py`. Pertahankan file tersebut sampai semua pemanggil dan lima tahap berhasil dipindahkan serta diuji dengan kontrak UI yang sama.
+
+Python tidak wajib untuk memanggil API AI. Alasan mempertahankan backend di checkout ini adalah migrasinya belum lengkap. Penanganan galat juga harus ditulis eksplisit pada kedua bahasa: `unwrap()`/`expect()` di Rust dapat panic, sedangkan backend Python saat ini sudah memiliki validasi Pydantic dan fallback.
+
 ## Jalankan frontend
 
 ```powershell
@@ -61,7 +84,7 @@ GEMINI_MODEL=
 
 Pilih model yang tersedia pada akun Anda dan periksa [kuota aktif AI Studio](https://aistudio.google.com/rate-limit). Tidak ada jaminan semua model memiliki kuota gratis; batas berlaku per proyek dan model. Ketentuan data berbeda menurut tier; periksa [harga dan penggunaan data Gemini](https://ai.google.dev/gemini-api/docs/pricing). Jangan menaruh key dalam variabel `VITE_*` atau folder `public/`.
 
-**Catatan repo saat audit:** `backend/.env` sudah terlacak oleh Git. Penambahan `.gitignore` tidak menghapus tracking yang sudah ada. Sebelum publikasi, keluarkan dari index dengan `git rm --cached -- backend/.env` agar file lokal tetap ada. Jika kredensial pernah dipublikasikan, rotasi kredensial tersebut. Sesi ini tidak mengubah `.env` atau index Git.
+Simpan konfigurasi Gemini di `backend/.env` lokal yang diabaikan Git. `backend/.env.example` menyediakan nama variabel untuk setup.
 
 LLM hanya menerima metrik agregat, prioritas yang telah dipilih, dan nama skill dari taksonomi; isi source, manifes, nama repo, path, temuan credential, serta pesan commit tidak dikirim. Kekuatan, gap, prioritas, langkah blueprint, dan path berasal dari aturan. Prioritas keamanan selalu memakai template. Jika SDK, koneksi, kuota, model, atau validasi output gagal, template menghasilkan misi. Cache misi disimpan lokal di `backend/.cache/missions/`.
 
@@ -176,10 +199,11 @@ Peningkatan visual mempertahankan kantor luas serta tema pengguna: lima karakter
 
 ```powershell
 npm.cmd test
-npm.cmd run build
+npm.cmd run test:e2e:install
+npm.cmd run test:e2e
 .\backend\venv\Scripts\python.exe -B -m unittest discover -s backend/tests -v
 ```
 
-Tes mencakup migrasi kontrak v1/v2, timer replay/pause/speed/seek, fixtures, metrik, taksonomi, batas inspeksi, penanganan proses clone, redaksi credential pada event/state/Markdown/stdout, scope tracked/untracked, state immutable, prioritas keamanan, status path blueprint, kegagalan output, serta fallback dan privasi input LLM. Pemeriksaan browser mencakup lima pekerja, kedua tema, impor hasil backend, unduh blueprint/laporan, dan layout 1440/1024/768/390/360 px. Headless WebGL tidak menggantikan benchmark GPU perangkat nyata; API Gemini dan clone jaringan tidak dipanggil saat verifikasi.
+Pemasangan Chromium diperlukan saat setup awal. Suite Playwright menjalankan build Vite dan menguji lima meja, replay, impor v1 dan JSONL rusak, unduh blueprint, viewport ponsel, serta fallback WebGL. [Panduan pengujian dan artefak CI](docs/PLAYWRIGHT.md)
 
-Output frontend ada di `dist/`, dengan path relatif agar dapat disajikan dari subpath GitHub Pages. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) menyajikan situs statis; backend Python tetap dijalankan terpisah. Tidak ada publikasi otomatis dari sesi ini.
+`npm.cmd run build` menghasilkan situs statis di `dist/`. Pengaturan hosting dan pemeriksaan status build Cloudflare Pages dijelaskan di [runbook](docs/INSTRUCT.md#build-dan-verifikasi-hosting).
