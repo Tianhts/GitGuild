@@ -1,24 +1,23 @@
 # Batas dan keandalan GitGuild
 
-Pipeline audit lokal dan pemutar memiliki batas yang berbeda. Gunakan tabel ini saat menilai karakteristik implementasi Python dan menyiapkan pengganti Rust.
+Pipeline audit lokal dan pemutar memiliki batas yang berbeda. Tabel berikut merangkum perilaku pada checkout saat ini.
 
 | Bagian | Batas yang diterapkan saat ini |
 | --- | --- |
-| Clone Python | HTTPS GitHub publik, kedalaman 200 commit, satu branch, tanpa submodule. Timeout 60 detik dan pemantauan ukuran clone 100 MiB |
-| Inventaris Python | Hingga 5.000 file yang dikunjungi, maksimum 500 KiB per file, dan anggaran total 25 MiB. Symlink, junction, folder dependensi, dan pola generated yang diketahui dilewati |
-| Secret Sentry Python | Pada repo Git, cakupan file yang terlacak saat ini. Pada folder tanpa Git, cakupan file lokal dinyatakan eksplisit. Ringkasan membatasi daftar hingga 200 detail dan menyimpan total temuan |
-| Gemini Python | Timeout yang disetel 15.000 ms. Kunci atau model kosong, request gagal, atau keluaran gagal validasi akan memakai template. Prioritas keamanan memakai template |
+| Audit Rust awal | Menerima direktori lokal. Inventaris memakai filter beberapa direktori dan membaca file teks tanpa anggaran byte. Jalankan percobaan pada fixture lokal kecil dengan direktori kerja terpisah |
+| Secret Sentry Rust awal | Memindai teks pada berkas yang dikunjungi. Pipeline audit hanya menulis jumlah temuan, sementara subperintah `scan-security` mencetak nilai yang disamarkan |
 | Replay browser | Hingga 5.000 event. Impor melalui UI dibatasi 1 MiB. Parser juga memeriksa panjang input dan kondisi setiap event |
 | Render browser | Kualitas HD memakai batas DPR 2 dan shadow map 2.048. Mode hemat daya membatasi DPR ke 1 dan mematikan shadow |
 
-Rujukan implementasi ada di [profiler.py](../backend/agents/profiler.py), [security_sentry.py](../backend/agents/security_sentry.py), [gap_analyst.py](../backend/agents/gap_analyst.py), [replay.js](../src/replay.js), dan [scene.js](../src/scene.js). Audit Rust awal memiliki traversal dan Sentry dasar. Batas Python perlu dibawa dan diuji saat tahap dipindah ke Rust.
+Rujukan implementasi ada di [CLI Rust](../crates/gitguild-cli/src/main.rs), [Sentry Rust](../crates/gitguild-core/src/sentry/), [replay.js](../src/replay.js), dan [scene.js](../src/scene.js). Rencana batas inventaris, clone, dan Gemini tercatat di [panduan backend Rust](RUST_BACKEND.md).
 
 ## Pemulihan saat gagal
 
-- Clone atau tahap fatal gagal. Baca event `ERROR` terakhir, periksa penyebab melalui input dan batas yang sesuai, lalu ulangi ke direktori output baru. Periksa `run_id` sebelum mengambil blueprint yang sudah ada dari run lain.
-- LLM gagal. Gap Analyst beralih ke template berdasarkan prioritas dan bukti yang telah dihitung. `generation_mode` membantu membedakan hasil template, Gemini, dan cache.
+- Audit CLI awal gagal atau keluarannya terpotong. Periksa path dan izin baca pada fixture, lalu ulangi dari direktori kerja percobaan baru.
 - Replay tidak valid. UI menampilkan kesalahan parsing atau validasi. Periksa file berdasarkan [kontrak JSONL](DATA_CONTRACT.md) dan perbaiki produsen jika field yang dibutuhkan panel hilang.
 - WebGL gagal. Browser tetap menyediakan status replay, panel bukti, dan unduhan. Uji jalur ini dengan [Playwright](PLAYWRIGHT.md).
+
+Pada pipeline Rust lengkap, tahap fatal perlu menerbitkan event `ERROR` yang aman dan menyertakan identitas run. Jika layanan Gemini gagal dan template berhasil, Gap Analyst melaporkan `generation_mode: "template"`. Gunakan `run_id` untuk mencocokkan JSONL, state, dan blueprint.
 
 ## Benchmark yang bisa dibandingkan
 

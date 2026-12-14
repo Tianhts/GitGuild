@@ -1,6 +1,6 @@
 # Kontrak replay JSONL GitGuild v2.0
 
-Dokumen ini menjelaskan keluaran lengkap dari pipeline Python dan cara UI membacanya. Model Python berada di [backend/schema.py](../backend/schema.py), dan pembaca browser berada di [src/replay.js](../src/replay.js). Publisher Rust mengikuti kontrak ini selama migrasi. Skema Drizzle hanya untuk representasi penyimpanan.
+Dokumen ini menetapkan keluaran lengkap untuk backend Rust dan cara UI membacanya. Pembaca browser ada di [src/replay.js](../src/replay.js), dan fixture lengkap ada di [public/demo/](../public/demo/). CLI Rust saat ini menghasilkan payload dasar dari dua tahap. Urutan pengembangan produsen ada di [panduan backend Rust](RUST_BACKEND.md). Skema Drizzle digunakan sebagai representasi penyimpanan.
 
 ## Satu berkas, satu run
 
@@ -20,7 +20,7 @@ Run lengkap memiliki satu `WORKING` dan satu `SUCCESS` per tahap. `ERROR` dipaka
 | --- | --- | --- |
 | `schema_version` | string | `"2.0"` untuk produsen baru |
 | `run_id`, `repo` | string | Identitas yang sama pada seluruh event run |
-| `event_id` | string | ID unik dalam run. Produsen Python memakai ID run dan nomor event |
+| `event_id` | string | ID unik dalam run. ID run dan nomor event dapat digunakan untuk membentuknya |
 | `ts` | integer | Waktu Unix dalam detik |
 | `duration_ms` | integer | Jeda presentasi dalam milidetik. Browser membatasi ke 600–8.000 ms sebelum menerapkan kecepatan replay |
 | `agent_id`, `desk_id`, `stage` | string, integer, string | Identitas, posisi, dan tahap sesuai tabel |
@@ -49,12 +49,12 @@ Prioritas yang dikenal adalah `security`, `tests`, `complexity`, `ci`, `stack`, 
 
 Model state lengkap berisi `schema_version`, `run_id`, `repo`, `metrics`, `stack`, `security`, `market`, `synthesis`, dan `mission`. Blueprint dan state ditulis sebagai artefak lokal bersama replay. UI mengunduh Markdown dari payload Architect, sehingga replay dapat dibuka tanpa artefak tambahan.
 
-Gunakan `[REDACTED]` sebagai representasi nilai credential pada jalur keluaran. Tuliskan ringkasan dan klasifikasi tanpa menyalin nilai asli atau cuplikan source yang sensitif ke JSONL, Markdown, state, atau log. Simpan hasil audit di luar `public/` sebelum memilih data yang layak dipublikasikan. Port Sentry Rust masih perlu menyamakan redaksi ini dengan produsen Python.
+Gunakan `[REDACTED]` sebagai representasi nilai credential pada jalur keluaran. Tuliskan ringkasan dan klasifikasi tanpa menyalin nilai asli atau cuplikan source yang sensitif ke JSONL, Markdown, state, atau log. Simpan hasil audit di luar `public/` sebelum memilih data yang layak dipublikasikan. Sentry Rust awal masih perlu diselaraskan dengan redaksi ini.
 
 ## Pembacaan lama dan kegagalan
 
 Replay v1 memakai meja 1, 2, 3 untuk `profiler`, `market_hunter`, dan `gap_analyst`. Browser memindahkan mereka ke posisi 1, 3, dan 4 pada layout v2. Sentry dan Architect tampil sebagai *Tidak direkam* jika tahapnya tidak ada. Parser juga mengisi field lama yang bisa dipulihkan secara aman.
 
-`seq` dan objek `error` terpisah tidak menjadi syarat format. Pada kegagalan tahap, pipeline Python mengirim `ERROR` dengan ringkasan aman dan `payload.error_type`. Saat Gemini gagal dan misi template berhasil, Gap Analyst tetap mengirim `SUCCESS` dengan `generation_mode: "template"`.
+`seq` dan objek `error` terpisah tidak menjadi syarat format. Pada kegagalan tahap, produsen mengirim `ERROR` dengan ringkasan aman dan `payload.error_type`. Saat Gemini gagal dan misi template berhasil, Gap Analyst tetap mengirim `SUCCESS` dengan `generation_mode: "template"`.
 
 Parser menerima beberapa payload parsial untuk kompatibilitas. Karena itu, berkas berhasil diparse belum membuktikan semua panel bisa terisi. Contohnya, audit Rust awal mengirim `total_lines` dan `total_files`, sementara UI mengharapkan NLOC dan jumlah file yang dianalisis. Pakai [fixture ilustratif](../public/demo/) dan [pengujian UI](PLAYWRIGHT.md) untuk memverifikasi hasil sampai meja kelima.

@@ -4,6 +4,8 @@ GitGuild Office membantu pemilik repo melihat bukti audit statis dan mendapatkan
 
 ## Ruang lingkup MVP
 
+Bagian ini menggambarkan sasaran sistem. Status setiap komponen ada di bagian implementasi.
+
 - Satu run menganalisis direktori lokal atau repo publik GitHub yang diizinkan pemiliknya. Pipeline membaca berkas dan metadata Git. Direktori keluaran berada di luar target audit.
 - Backend menghasilkan replay JSONL, state analisis, dan blueprint Markdown. Logika audit dan prioritas berjalan secara deterministik. Gemini dapat merumuskan satu misi dari metrik agregat setelah prioritas dipilih.
 - Situs publik menyajikan tiga run sintetis. Pengunjung juga dapat membuka replay sendiri dari browser. UI menyediakan play, pause, seek, pergantian demo, fokus kamera, hasil audit, dan unduhan blueprint. Saat WebGL tidak tersedia, panel dan replay tetap berfungsi.
@@ -39,13 +41,12 @@ Keberadaan konfigurasi test atau CI adalah bukti struktur repo. Kelulusan hanya 
 
 | Komponen | Status |
 | --- | --- |
-| `backend/` | Pipeline Python yang menjalankan kelima tahap, termasuk clone dangkal untuk repo publik yang diizinkan, fallback dan cache Gemini opsional, serta artefak lengkap |
-| `crates/gitguild-cli/` dan `crates/gitguild-core/` | Implementasi Rust awal untuk direktori lokal. Audit menghasilkan empat event dari Profiler dan Sentry dengan payload dasar |
-| `data/hn_jobs_snapshot.json` | Salinan snapshot yang tersedia untuk port Rust. Matcher Python saat ini memakai `backend/data/hn_jobs_snapshot.json` |
+| `crates/gitguild-cli/` dan `crates/gitguild-core/` | Backend Rust awal untuk direktori lokal. Audit menghasilkan empat event dari Profiler dan Sentry dengan payload dasar |
+| `data/hn_jobs_snapshot.json` | Snapshot ilustratif yang tersedia untuk pengembangan Market Radar Rust |
 | `src/` dan `public/demo/` | UI replay v1 dan v2, kantor 3D, dan tiga fixture sintetis lengkap |
 
-Saat memindahkan pipeline ke Rust, mulai dari inventaris terbatas, metrik Profiler, laporan Sentry, dan direktori keluaran lokal. Lanjutkan dengan Market Radar, Gap Analyst berbasis aturan, dan Mission Architect. Tambahkan pemanggilan Gemini opsional setelah prioritas dan output deterministik teruji.
+Pipeline Python lama sudah dihapus dari checkout. Kontrak event dan fixture lima meja menjadi acuan pengembangan Rust. Mulai dari inventaris terbatas, metrik Profiler, laporan Sentry, dan direktori keluaran lokal. Lanjutkan dengan Market Radar, Gap Analyst berbasis aturan, dan Mission Architect. Tambahkan Gemini opsional setelah prioritas dan output deterministik teruji.
 
-Rust siap menggantikan Python saat kelima tahap menghasilkan sepuluh event yang mengisi panel, state dan blueprint merujuk run yang sama, serta fixture dengan temuan dan kegagalan tetap ditangani dengan benar. Sebelum itu, Python menjadi acuan keluaran dan fallback pengembangan.
+Pipeline Rust lengkap ketika kelima tahap menghasilkan sepuluh event yang mengisi panel, state dan blueprint merujuk run yang sama, dan tes memverifikasi penanganan temuan serta kegagalan.
 
-Baca [kontrak event](DATA_CONTRACT.md), [runbook pengembangan](INSTRUCT.md), dan [batas reliabilitas](RELIABILITY.md) saat mengubah lapisan ini.
+Baca [panduan backend Rust](RUST_BACKEND.md), [kontrak event](DATA_CONTRACT.md), [runbook pengembangan](INSTRUCT.md), dan [batas reliabilitas](RELIABILITY.md) saat mengubah lapisan ini.
