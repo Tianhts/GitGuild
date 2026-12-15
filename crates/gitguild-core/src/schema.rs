@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub enum AgentId {
     Profiler,
     SecuritySentry,
+    #[serde(rename = "market_hunter", alias = "market_radar")]
     MarketRadar,
     GapAnalyst,
     MissionArchitect,
@@ -18,6 +19,7 @@ pub enum Stage {
     SecurityScan,
     MarketMatch,
     Synthesis,
+    #[serde(rename = "MISSION_BLUEPRINT", alias = "MISSION_GEN")]
     MissionGen,
 }
 
@@ -89,5 +91,31 @@ impl<T> AgentEvent<T> {
             bubble_text,
             payload,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AgentId, Stage};
+    use serde_json::json;
+
+    #[test]
+    fn replay_uses_the_v2_market_id_and_mission_stage() {
+        assert_eq!(
+            serde_json::to_value(AgentId::MarketRadar).unwrap(),
+            json!("market_hunter")
+        );
+        assert_eq!(
+            serde_json::to_value(Stage::MissionGen).unwrap(),
+            json!("MISSION_BLUEPRINT")
+        );
+        assert_eq!(
+            serde_json::from_value::<AgentId>(json!("market_radar")).unwrap(),
+            AgentId::MarketRadar
+        );
+        assert_eq!(
+            serde_json::from_value::<Stage>(json!("MISSION_GEN")).unwrap(),
+            Stage::MissionGen
+        );
     }
 }

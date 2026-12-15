@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use gitguild_core::schema::AgentEvent;
+use gitguild_core::schema::{AgentEvent, AgentId, Stage, Status};
 use gitguild_core::sentry::SecuritySentry;
 use serde_json::json;
 use std::fs::{self, File};
@@ -128,10 +128,10 @@ fn main() {
                 event_id: "evt-01".to_string(),
                 ts: get_ts(),
                 duration_ms: 100,
-                agent_id: "profiler".to_string(),
+                agent_id: AgentId::Profiler,
                 desk_id: 1,
-                stage: "STATIC_AUDIT".to_string(),
-                status: "WORKING".to_string(),
+                stage: Stage::StaticAudit,
+                status: Status::Working,
                 bubble_text: format!("Membedah {} berkas sumber kode...", total_files),
                 payload: json!({ "files_found": total_files }),
             };
@@ -145,10 +145,10 @@ fn main() {
                 event_id: "evt-02".to_string(),
                 ts: get_ts(),
                 duration_ms: 250,
-                agent_id: "profiler".to_string(),
+                agent_id: AgentId::Profiler,
                 desk_id: 1,
-                stage: "STATIC_AUDIT".to_string(),
-                status: "SUCCESS".to_string(),
+                stage: Stage::StaticAudit,
+                status: Status::Success,
                 bubble_text: format!("{} baris kode | CI: {} | Test: {}", 
                     total_lines, 
                     if has_ci { "Ada ✓" } else { "Nol ✗" },
@@ -177,10 +177,10 @@ fn main() {
                 event_id: "evt-03".to_string(),
                 ts: get_ts(),
                 duration_ms: 120,
-                agent_id: "security_sentry".to_string(),
+                agent_id: AgentId::SecuritySentry,
                 desk_id: 2,
-                stage: "SECURITY_SCAN".to_string(),
-                status: "WORKING".to_string(),
+                stage: Stage::SecurityScan,
+                status: Status::Working,
                 bubble_text: "Memindai potensi kebocoran API Key...".to_string(),
                 payload: json!({}),
             };
@@ -209,12 +209,12 @@ fn main() {
                 event_id: "evt-04".to_string(),
                 ts: get_ts(),
                 duration_ms: 300,
-                agent_id: "security_sentry".to_string(),
+                agent_id: AgentId::SecuritySentry,
                 desk_id: 2,
-                stage: "SECURITY_SCAN".to_string(),
-                status: if secret_findings_count == 0 { "SUCCESS".to_string() } else { "ERROR".to_string() },
+                stage: Stage::SecurityScan,
+                status: Status::Success,
                 bubble_text: if secret_findings_count == 0 {
-                    "Repositori bersih! 0 credential bocor ✓".to_string()
+                    "Tidak ditemukan pola credential yang dikenal pada file yang dibaca.".to_string()
                 } else {
                     format!("Waspada: {} potensi secret ditemukan!", secret_findings_count)
                 },
