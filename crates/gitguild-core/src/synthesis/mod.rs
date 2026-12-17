@@ -18,7 +18,7 @@ pub struct GapAnalyst;
 
 impl GapAnalyst {
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     /// Mensintesis seluruh bukti fisik kode menjadi kesimpulan objektif

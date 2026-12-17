@@ -21,11 +21,18 @@ pub struct MissionBlueprint {
     pub generated_markdown: String,
 }
 
+#[derive(Default)]
 pub struct MissionArchitect;
 
 impl MissionArchitect {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+pub struct MissionArchitect;
+
+impl MissionArchitect {
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Merancang cetak biru tantangan konkret berdasarkan prioritas tertinggi

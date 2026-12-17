@@ -59,41 +59,6 @@ pub struct AgentEvent<T> {
     pub payload: T,
 }
 
-impl<T> AgentEvent<T> {
-    pub fn new(
-        run_id: String,
-        repo: String,
-        event_id: String,
-        duration_ms: u64,
-        agent_id: AgentId,
-        desk_id: u8,
-        stage: Stage,
-        status: Status,
-        bubble_text: String,
-        payload: T,
-    ) -> Self {
-        let ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-
-        Self {
-            schema_version: "2.0".to_string(),
-            run_id,
-            repo,
-            event_id,
-            ts,
-            duration_ms,
-            agent_id,
-            desk_id,
-            stage,
-            status,
-            bubble_text,
-            payload,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{AgentId, Stage};
