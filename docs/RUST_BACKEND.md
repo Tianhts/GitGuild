@@ -8,11 +8,17 @@ Commit `10224ff` menghapus `backend/` beserta template `.env.example` Python. Wo
 | --- | --- | --- |
 | CLI dan artefak | `main.rs` menangani argumen, traversal, audit, dan serialisasi. `audit` menimpa `public/events.jsonl` relatif ke direktori kerja | Pisahkan tugas CLI, gunakan direktori output lokal per run, tangani galat I/O dan batas input |
 | Profiler | Menghitung baris dan file dengan `total_lines` dan `total_files`. Deteksi CI/test memakai substring path | Gunakan field `total_nloc` dan `total_files_analyzed`, bukti path lintas OS, kompleksitas per fungsi, dan deteksi stack |
-| Secret Sentry | Pemindaian pola dasar. Event membawa `findings_count`, temuan memakai status `ERROR`, dan mask mempertahankan prefiks credential | Tulis laporan lengkap dengan `[REDACTED]`, cakupan, `.gitignore`, dan lisensi. Temuan audit tetap `SUCCESS` |
-| Meja 3–5 | Belum tersedia. UI lima meja dapat diuji dengan fixture sintetis di `public/demo/` | Implementasikan matcher snapshot, prioritas berbasis aturan, dan blueprint deterministik |
-| Konfigurasi dan integrasi | Rust belum membaca `.env`. Belum ada clone publik, klien Gemini, cache, state JSON, atau Markdown | Bangun run lokal tanpa key, lalu tambahkan adapter remote dan Gemini |
+| Secret Sentry | Event `SUCCESS` membawa `findings_count`. Mask di pemindai masih mempertahankan prefiks credential | Tulis laporan lengkap dengan `[REDACTED]`, cakupan, `.gitignore`, dan lisensi. Pertahankan `SUCCESS` saat inspeksi selesai dengan temuan |
+| Meja 3–5 | `AuditPipeline` lima meja tersedia di core. Perintah `audit` masih menjalankan dua meja. Loader Market Radar mengharapkan benchmark per bahasa, sementara snapshot berisi daftar `jobs` | Selaraskan input snapshot dan payload tiap tahap dengan kontrak v2 sebelum menghubungkan pipeline lima meja ke CLI |
+| Konfigurasi dan integrasi | CLI belum membaca `.env`, mengambil repo publik, memanggil Gemini, atau menulis state JSON dan Markdown | Bangun run lokal tanpa key, lalu tambahkan adapter remote dan Gemini |
 
-`cargo test --workspace --locked --offline` pada checkout ini lulus satu tes mask. Pemeriksaan `cargo fmt` melaporkan perbedaan format, dan Clippy dengan `-D warnings` gagal pada impor `OpenOptions` yang tidak dipakai. Masukkan keduanya ke pekerjaan fondasi sebelum mengaktifkan CI Rust. `public/events.jsonl` berisi empat event dari prototipe. Gunakan [runbook](INSTRUCT.md#cli-rust-awal) untuk mencoba prototipe dengan direktori kerja terpisah.
+Pada `f87bdc6`, `cargo test --workspace --locked --offline` lulus 5 tes. `cargo fmt --all -- --check` masih melaporkan perbedaan format. Clippy dengan `-D warnings` melaporkan dua fungsi dengan terlalu banyak argumen dan dua konstruktor tanpa `Default`. Selesaikan temuan ini sebelum mengaktifkan CI Rust. Untuk mencoba CLI saat ini, ikuti [runbook](INSTRUCT.md#cli-rust-awal).
+
+## Pekerjaan berikutnya
+
+Mulai dari [output audit lokal dan inventaris](#1-cli-inventaris-dan-direktori-output). Saat dijalankan dari root GitGuild, CLI saat ini membuka `public/events.jsonl` dengan `File::create`, sehingga replay yang dilacak Git bisa tertimpa. Kerjakan jalur output terlebih dahulu, lalu satukan pembacaan file agar Profiler dan Sentry memakai data dan batas inspeksi yang sama.
+
+Setelah audit lokal menghasilkan replay yang dapat diimpor dari direktori khusus, selaraskan payload Profiler dan Sentry. Lanjutkan dengan loader snapshot Market Radar dan kontrak Gap Analyst serta Architect. Hubungkan `AuditPipeline` ke CLI setelah ketiga tahap menghasilkan payload yang diterima UI. Konfigurasi Gemini menyusul setelah run lima meja berbasis template lulus pengujian.
 
 ## Struktur Rust yang dituju
 
@@ -63,13 +69,24 @@ Pilihan model dibaca dari `GEMINI_MODEL`. Pastikan model tersedia dan kuotanya m
 
 ### 1. CLI, inventaris, dan direktori output
 
-Pertahankan nama `audit --path` dan `scan-security --path`. Beri `audit` opsi `--repo-id` untuk label target lokal dan `--output-dir` untuk direktori induk artefak yang wajib ditentukan. Tambahkan pemuatan konfigurasi tanpa mengaktifkan jaringan. Migrasikan pemanggil yang masih menunjuk `backend/`, termasuk pensiun atau penggantian `generate.py`, setelah jalur Rust yang setara teruji.
+Pertahankan nama `audit --path` dan `scan-security --path`. Beri `audit` opsi `--repo-id` untuk label target lokal dan `--output-dir` untuk direktori induk artefak yang wajib ditentukan. Contoh berikut menunjukkan perintah setelah PR fondasi selesai.
+
+```powershell
+cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-src --output-dir .qa/runs
+```
+
+Keluaran awal berada di `.qa/runs/<run_id>/events.jsonl` dan dibuka lewat **Impor replay**. Letakkan validasi argumen dan exit code di CLI, pembacaan file terbatas di modul `repository`, serta penulisan berkas di `publish.rs`. Jalankan tahap ini dengan data lokal dan tanpa kredensial. Migrasikan `generate.py` setelah jalur Rust yang setara teruji.
 
 Satu inventaris dipakai seluruh tahap. Normalisasi path ke format relatif dengan pemisah `/`. Tolak traversal path dan lewati symlink, junction, direktori dependensi, serta generated/minified yang dikenali. Gunakan 5.000 file yang dikunjungi, 500 KiB per file, dan 25 MiB total pembacaan sebagai batas awal. Cek anggaran sebelum alokasi dan saat membaca. Urutkan hasil secara deterministik, catat file yang dilewati, dan bedakan peringatan cakupan dari kegagalan fatal. CLI membaca berkas dan metadata Git tanpa menjalankan kode atau instalasi dari target.
 
 Validasi output di luar target audit dan `public/`. Gunakan ID unik untuk setiap run, dan gunakan ID tersebut sebagai nama subdirektori output. Tulis berkas lengkap pada direktori staging di filesystem yang sama, validasi, lalu rename ke direktori tujuan yang baru. Bila tahap gagal, simpan replay parsial yang valid dengan `ERROR` bila memungkinkan dan tandai state parsial bila ditulis. Buat Markdown hanya pada hasil Architect yang berhasil. Galat penulisan menghasilkan exit code gagal. Uji dua run berdekatan, path yang bentrok, dan kegagalan setelah berkas dipersiapkan.
 
-Kriteria PR pertama adalah audit lokal fixture dapat dijalankan tanpa key atau jaringan, CLI menerbitkan replay ke direktori run terpisah, `public/events.jsonl` tetap sama, dan galat input atau output menghasilkan pesan aman dan exit code gagal. Setelah fondasi ini lulus, lanjutkan perubahan payload Profiler dan Sentry dalam PR tersendiri.
+#### Kriteria selesai PR pertama
+
+- Audit atas fixture sintetis menghasilkan empat event dari dua meja. Parser frontend menerima JSONL, dan **Impor replay** dapat membukanya.
+- Dua run dengan target dan induk output yang sama mendapatkan dua subdirektori yang berbeda. Uji membandingkan checksum `public/events.jsonl` sebelum dan sesudah audit.
+- Path output yang berada di dalam target atau `public/`, target yang hilang, dan kegagalan tulis menghasilkan exit code gagal serta pesan aman. Direktori run yang sudah terbit tetap dapat dibaca setelah kegagalan.
+- Satu inventaris memberikan cakupan yang sama untuk Profiler dan Sentry. Fixture dengan file yang melewati batas menghasilkan peringatan cakupan.
 
 ### 2. Profiler dan Sentry sesuai kontrak
 

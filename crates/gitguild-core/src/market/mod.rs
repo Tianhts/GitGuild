@@ -32,11 +32,18 @@ impl MarketRadar {
     /// Evaluasi dependensi yang teramati terhadap standar pasar
     pub fn evaluate(&self, primary_language: &str, observed_deps: &[String]) -> MarketMatchReport {
         let default_bench = LanguageBenchmark {
-            benchmark_skills: vec!["Docker".into(), "CI/CD Actions".into(), "Unit Testing".into()],
+            benchmark_skills: vec![
+                "Docker".into(),
+                "CI/CD Actions".into(),
+                "Unit Testing".into(),
+            ],
             critical_threshold: vec!["Docker".into(), "CI/CD Actions".into()],
         };
 
-        let bench = self.benchmarks.get(primary_language).unwrap_or(&default_bench);
+        let bench = self
+            .benchmarks
+            .get(primary_language)
+            .unwrap_or(&default_bench);
 
         let mut detected = Vec::new();
         let mut missing_critical = Vec::new();
@@ -45,14 +52,20 @@ impl MarketRadar {
 
         for skill in &bench.benchmark_skills {
             let skill_lower = skill.to_lowercase();
-            if lower_deps.iter().any(|d| d.contains(&skill_lower) || skill_lower.contains(d)) {
+            if lower_deps
+                .iter()
+                .any(|d| d.contains(&skill_lower) || skill_lower.contains(d))
+            {
                 detected.push(skill.clone());
             }
         }
 
         for crit in &bench.critical_threshold {
             let crit_lower = crit.to_lowercase();
-            if !lower_deps.iter().any(|d| d.contains(&crit_lower) || crit_lower.contains(d)) {
+            if !lower_deps
+                .iter()
+                .any(|d| d.contains(&crit_lower) || crit_lower.contains(d))
+            {
                 missing_critical.push(crit.clone());
             }
         }

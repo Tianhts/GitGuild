@@ -29,7 +29,13 @@ impl CodeProfiler {
         content
             .lines()
             .map(|l| l.trim())
-            .filter(|l| !l.is_empty() && !l.starts_with("//") && !l.starts_with('#') && !l.starts_with("/*") && !l.starts_with('*'))
+            .filter(|l| {
+                !l.is_empty()
+                    && !l.starts_with("//")
+                    && !l.starts_with('#')
+                    && !l.starts_with("/*")
+                    && !l.starts_with('*')
+            })
             .count()
     }
 
@@ -40,17 +46,20 @@ impl CodeProfiler {
         let mut in_function = false;
 
         let branch_keywords = [
-            "if ", "else if ", "match ", "switch ", "case ",
-            "for ", "while ", "catch ", "except ", "&&", "||", " ? "
+            "if ", "else if ", "match ", "switch ", "case ", "for ", "while ", "catch ", "except ",
+            "&&", "||", " ? ",
         ];
 
         for line in content.lines() {
             let trimmed = line.trim();
 
             // Deteksi fungsi sederhana lintas bahasa (fn, def, function)
-            if trimmed.starts_with("fn ") || trimmed.starts_with("pub fn ") 
-               || trimmed.starts_with("def ") || trimmed.starts_with("function ") 
-               || (trimmed.contains("(") && trimmed.ends_with("{") && !trimmed.starts_with("if")) {
+            if trimmed.starts_with("fn ")
+                || trimmed.starts_with("pub fn ")
+                || trimmed.starts_with("def ")
+                || trimmed.starts_with("function ")
+                || (trimmed.contains("(") && trimmed.ends_with("{") && !trimmed.starts_with("if"))
+            {
                 if in_function {
                     complexities.push(current_ccn);
                 }
@@ -103,7 +112,8 @@ impl CodeProfiler {
         if lower_idx == upper_idx {
             values[lower_idx] as f64
         } else {
-            values[lower_idx] as f64 + fraction * (values[upper_idx] as f64 - values[lower_idx] as f64)
+            values[lower_idx] as f64
+                + fraction * (values[upper_idx] as f64 - values[lower_idx] as f64)
         }
     }
 }

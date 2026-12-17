@@ -31,9 +31,21 @@ impl Default for SecuritySentry {
     fn default() -> Self {
         Self {
             patterns: vec![
-                ("GH_TOKEN", "CRITICAL", Regex::new(r"(?i)(ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82})").unwrap()),
-                ("API_KEY", "HIGH", Regex::new(r"(?i)(sk-[a-zA-Z0-9]{20,}|sk-ant-[a-zA-Z0-9]{20,})").unwrap()),
-                ("PRIVATE_KEY", "CRITICAL", Regex::new(r"-----BEGIN (?:RSA )?PRIVATE KEY-----").unwrap()),
+                (
+                    "GH_TOKEN",
+                    "CRITICAL",
+                    Regex::new(r"(?i)(ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82})").unwrap(),
+                ),
+                (
+                    "API_KEY",
+                    "HIGH",
+                    Regex::new(r"(?i)(sk-[a-zA-Z0-9]{20,}|sk-ant-[a-zA-Z0-9]{20,})").unwrap(),
+                ),
+                (
+                    "PRIVATE_KEY",
+                    "CRITICAL",
+                    Regex::new(r"-----BEGIN (?:RSA )?PRIVATE KEY-----").unwrap(),
+                ),
             ],
         }
     }
