@@ -15,7 +15,7 @@ Bagian ini menggambarkan sasaran sistem. Status setiap komponen ada di bagian im
 
 ```mermaid
 flowchart LR
-    A["Repo lokal atau repo publik yang diizinkan"] --> B["CLI audit lokal"]
+    A["Direktori lokal yang diizinkan"] --> B["CLI audit lokal"]
     B --> C["events.jsonl"]
     B --> D["analysis_state.json + MISSION_CHALLENGE.md"]
     C --> E["Impor replay di browser"]
@@ -29,8 +29,8 @@ Pemutar membaca berkas yang dipilih dalam urutan baris. Registry di `src/agents.
 
 | Meja | Peran | Data yang dihasilkan |
 | --- | --- | --- |
-| 1 | Profiler | NLOC, distribusi kompleksitas, bukti konfigurasi test dan CI, serta stack yang dikenali |
-| 2 | Secret Sentry | Indikasi dengan nilai `[REDACTED]`, lingkup pemindaian, keberadaan `.gitignore`, dan identifikasi lisensi |
+| 1 | Profiler | NLOC, estimasi distribusi kompleksitas, bukti konfigurasi test dan CI, serta stack yang dikenali |
+| 2 | Secret Sentry | Indikasi dengan nilai `[REDACTED]`, lingkup pemindaian, serta bukti keberadaan `.gitignore` dan file lisensi |
 | 3 | Market Radar | Persentase dan jumlah kecocokan istilah pada snapshot bertanggal, beserta bukti stack yang sudah ditemukan |
 | 4 | Gap Analyst | Kekuatan, celah yang teramati, satu prioritas, dan kalimat misi |
 | 5 | Mission Architect | Langkah dengan status path dan kriteria selesai dalam `MISSION_CHALLENGE.md` |
@@ -41,12 +41,10 @@ Keberadaan konfigurasi test atau CI adalah bukti struktur repo. Kelulusan hanya 
 
 | Komponen | Status |
 | --- | --- |
-| `crates/gitguild-cli/` dan `crates/gitguild-core/` | Backend Rust awal untuk direktori lokal. Audit menghasilkan empat event dari Profiler dan Sentry dengan payload dasar |
-| `data/hn_jobs_snapshot.json` | Snapshot ilustratif yang tersedia untuk pengembangan Market Radar Rust |
+| `crates/gitguild-cli/` dan `crates/gitguild-core/` | Audit direktori lokal menghasilkan sepuluh event dari lima meja, state JSON, dan blueprint Markdown dalam satu direktori run |
+| `data/hn_jobs_snapshot.json` | Snapshot bawaan Market Radar dengan delapan deskripsi sintetis bertanggal 2026-11-28 |
 | `src/` dan `public/demo/` | UI replay v1 dan v2, kantor 3D, dan tiga fixture sintetis lengkap |
 
-Pipeline Python lama sudah dihapus dari checkout. Kontrak event dan fixture lima meja menjadi acuan pengembangan Rust. Mulai dari inventaris terbatas, metrik Profiler, laporan Sentry, dan direktori keluaran lokal. Lanjutkan dengan Market Radar, Gap Analyst berbasis aturan, dan Mission Architect. Tambahkan Gemini opsional setelah prioritas dan output deterministik teruji.
-
-Pipeline Rust lengkap ketika kelima tahap menghasilkan sepuluh event yang mengisi panel, state dan blueprint merujuk run yang sama, dan tes memverifikasi penanganan temuan serta kegagalan.
+Pipeline Rust memakai satu inventaris berbatas untuk direktori lokal. Market Radar menghitung kecocokan snapshot, Gap Analyst memilih prioritas berbasis aturan, dan Mission Architect menyusun blueprint. Browser memutar hasil melalui berkas JSONL. Pengambilan repo GitHub langsung, inventaris dari index Git, serta Gemini opsional masih direncanakan.
 
 Baca [panduan backend Rust](RUST_BACKEND.md), [kontrak event](DATA_CONTRACT.md), [runbook pengembangan](INSTRUCT.md), dan [batas reliabilitas](RELIABILITY.md) saat mengubah lapisan ini.

@@ -6,22 +6,18 @@ Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUC
 
 ## Status migrasi Rust
 
-Folder `backend/` sudah dihapus. Workspace `crates/` menyediakan audit lokal awal dengan Profiler dan Sentry. Gunakan tiga demo sintetis untuk mencoba replay lima meja.
+Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Folder `backend/` Python sudah dihapus. Gunakan **Impor replay** untuk memutar hasil CLI atau pilih salah satu dari tiga demo sintetis.
 
-| Fungsi | Target backend | Rust saat ini |
-| --- | --- | --- |
-| Profiler | CCN rata-rata/p90/maksimum, NLOC, fungsi, stack, test/CI | Jumlah file/baris serta deteksi test/CI dasar; CCN dan stack belum ada |
-| Secret Sentry | Laporan temuan, hygiene, batas inspeksi, scope, dan redaksi | Pencocokan beberapa pola serta jumlah temuan; belum setara |
-| Market Radar | Matcher snapshot bertanggal | Belum diimplementasikan |
-| Gap Analyst / Gemini | Aturan prioritas, Gemini opsional, cache/fallback | Belum diimplementasikan; klien HTTP Gemini belum ada |
-| Mission Architect | Blueprint Markdown dengan path dan kriteria selesai | Belum diimplementasikan |
-| Keluaran | 10 event, state JSON, `MISSION_CHALLENGE.md` | 4 event untuk Profiler dan Sentry; payload belum sesuai field panel UI |
+| Fungsi | Rust saat ini |
+| --- | --- |
+| Profiler | NLOC, estimasi CCN rata-rata/p90/maksimum, jumlah fungsi, stack, dan bukti berkas test/CI |
+| Secret Sentry | Total temuan, detail dengan `[REDACTED]`, cakupan file lokal, serta indikator `.gitignore` dan file lisensi |
+| Market Radar | Pencocokan bukti stack terhadap snapshot lokal bertanggal |
+| Gap Analyst | Satu prioritas dan misi berbasis aturan |
+| Mission Architect | Blueprint Markdown dengan langkah, path yang terverifikasi, dan kriteria selesai |
+| Keluaran | Sepuluh event v2, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam satu direktori run |
 
-Uji fixture Rust menghasilkan `total_lines`/`total_files`, sedangkan UI membaca `total_nloc`/`total_files_analyzed` dan distribusi CCN. Sentry Rust hanya mengirim `findings_count`; UI memerlukan laporan temuan dan scope. Fixture workflow juga belum terdeteksi oleh Rust pada Windows. Parsing JSONL saja belum membuktikan kesetaraan fungsi.
-
-`cargo test --workspace --locked --offline` lulus satu tes unit. Jalankan audit percobaan di direktori `.qa/` terpisah karena perintah Rust `audit` menimpa `public/events.jsonl` relatif terhadap direktori kerja.
-
-Snapshot di `data/hn_jobs_snapshot.json` tersedia untuk Market Radar. `generate.py` masih menuju pipeline yang sudah dihapus. Pakai CLI Cargo sebagai titik masuk pengembangan Rust.
+Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Pengambilan repo jarak jauh dan Gemini opsional masih direncanakan. Pakai CLI Cargo sebagai titik masuk audit Rust. `generate.py` merujuk pipeline Python lama.
 
 ## Jalankan frontend
 
@@ -47,16 +43,20 @@ Frontend memakai `src/main.js`. `base.css` menyimpan layout dasar, `style.css` m
 
 ## Jalankan backend
 
-Ikuti [langkah menjalankan CLI Rust awal](docs/INSTRUCT.md#cli-rust-awal) untuk audit lokal. Impor JSONL percobaan melalui **Impor replay**. CLI saat ini berjalan tanpa `.env`. Desain konfigurasi `GEMINI_API_KEY`, `GEMINI_MODEL`, dan fallback tanpa LLM ada di [rancangan `.env`](docs/RUST_BACKEND.md#rancangan-env).
+```powershell
+cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-src --output-dir .qa/runs
+```
 
-## Alur dan kontrak yang dituju
+Pilih `events.jsonl` dari direktori run yang tercetak melalui **Impor replay**. Direktori itu juga berisi state JSON dan blueprint Markdown. Jalur CLI lokal berjalan tanpa `.env`. Lihat opsi snapshot di [runbook](docs/INSTRUCT.md#cli-rust) dan rencana konfigurasi Gemini di [rancangan `.env`](docs/RUST_BACKEND.md#rancangan-env).
+
+## Alur dan kontrak audit lokal
 
 ```text
-Repo publik yang diizinkan / direktori lokal
+Direktori lokal yang diizinkan
   → Meja 1: NLOC/CCN + bukti test/CI/dependensi
   → Meja 2: Secret Sentry → temuan tersamarkan + hygiene + batas cakupan
   → Meja 3: Market Radar → pencocokan kata kunci pada snapshot lokal
-  → Meja 4: Gap Analyst → prioritas deterministik / perumusan Gemini opsional
+  → Meja 4: Gap Analyst → prioritas dan misi berbasis aturan
   → Meja 5: Mission Architect → langkah + path + kriteria selesai
   → events.jsonl + analysis_state.json + MISSION_CHALLENGE.md
   → ReplayEngine → callback → UI dan Three.js
@@ -75,19 +75,19 @@ Contoh satu baris event versi 2.0:
 - Stage: `STATIC_AUDIT`, `SECURITY_SCAN`, `MARKET_MATCH`, `SYNTHESIS`, `MISSION_BLUEPRINT`.
 - Event v1 dipetakan berdasarkan identitas: Profiler → meja 1, Market → meja 3, Gap Analyst → meja 4. Versi sumber dan posisi lama tetap disimpan sebagai metadata migrasi.
 - `run_id` dan `repo` konsisten dalam satu replay; `event_id` unik.
-- `duration_ms` mengatur durasi presentasi replay, bukan selisih timestamp. Frontend membatasinya ke 600–8.000 ms per event. `audit_duration_ms` pada payload menyimpan waktu audit sesungguhnya.
-- Produsen Rust yang direncanakan memvalidasi event bertipe dan menerbitkan satu direktori output lengkap per run. Tahap yang gagal menghasilkan event `ERROR` dengan informasi aman untuk ditampilkan.
+- `duration_ms` mengatur durasi presentasi replay. Frontend membatasinya ke 600–8.000 ms per event.
+- Produsen Rust menerbitkan satu direktori output per run. CLI mengembalikan exit code gagal untuk kesalahan argumen, snapshot, atau penyimpanan.
 - UI mengisi teks hasil melalui `textContent`, bukan menyisipkan payload sebagai HTML.
 
-State `2.0` membawa `metrics`, `stack`, `security`, `market`, `synthesis`, dan `mission`. Model dibekukan, koleksi tahap memakai tuple/mapping immutable, dan tahap berikutnya membuat state baru. Eksekusi berurutan; persoalan utama yang diselesaikan adalah konsistensi kontrak, bukan race condition paralel.
+State `2.0` membawa `metrics`, `stack`, `security`, `market`, `synthesis`, dan `mission`. Pipeline menjalankan tahap secara berurutan dan memakai hasil bertipe sebagai masukan tahap berikutnya.
 
 Prioritas: **temuan keamanan → bukti test belum ada → fungsi CCN tinggi → konfigurasi CI belum ada → evaluasi teknologi → pemeliharaan**. Ketidakcocokan snapshot tidak menjadi kewajiban memasang Redis/Docker.
 
-## Target Secret Sentry dan Mission Architect
+## Secret Sentry dan Mission Architect
 
-Sentry memeriksa current files dalam batas inspeksi. Pada repo Git, hanya file yang terlacak di index ikut diperiksa; `.env` lokal yang untracked tidak dipindai. Pada folder tanpa Git, scope `local_files_tracking_unavailable` ditampilkan eksplisit. Git history tidak dipindai.
+Sentry memeriksa file teks yang terbaca di direktori kerja dalam batas inventaris. Cakupan dilaporkan sebagai `local_files`, dengan `tracked_files_only: false` dan `history_scanned: false`.
 
-Pola yang dikenal mencakup token GitHub/OpenAI, AWS access key ID, Google API key, dan marker private key. Nama file konfigurasi/private key juga menjadi indikasi untuk ditinjau, bukan bukti credential aktif. `.gitignore` hanya diperiksa keberadaannya; lisensi hanya diidentifikasi dari teks, tanpa validasi legal atau kepemilikan.
+Pola yang dikenal mencakup token GitHub/OpenAI, AWS access key ID, Google API key, dan marker private key. Temuan adalah indikasi untuk ditinjau. Pemeriksaan `.gitignore` dan lisensi melaporkan keberadaan berkas.
 
 Temuan publik hanya berisi tipe, path, nomor baris, severity, dan marker tetap **`[REDACTED]`**. Tidak ada nilai, cuplikan source, prefix, suffix, atau fingerprint credential. Semua string output, termasuk path/dependensi, disanitasi terhadap pola yang dikenal. Impor replay dengan pola credential mentah yang dikenal ditolak sebelum callback UI. Pemindai pola tetap memiliki false positive/negative; tidak ada klaim waktu scan universal atau jaminan repo aman.
 
@@ -95,22 +95,19 @@ Detail dibatasi 200 temuan dengan `total_findings` dan peringatan `findings_trun
 
 API key Firebase Web dapat berupa identitas proyek yang memang publik ketika dibatasi dengan tepat. Jangan menyamakan semua pola Google API key dengan secret bocor: periksa pembatasan API, Security Rules, dan jenis credential. [Dokumentasi Firebase](https://firebase.google.com/docs/projects/api-keys).
 
-Architect menghasilkan panduan Markdown deterministik, bukan menerapkan patch. Setiap langkah memiliki `path_status`: `existing` (bukti inventori), `create` (usulan file baru), atau `not_applicable` (tindakan manual, `path: null`). Path absolut/traversal ditolak. File di luar cakupan tidak boleh diklaim baru hanya karena tidak ada di inventori. Artefak memuat `run_id`; jika run gagal sebelum Architect selesai, UI tidak menawarkan blueprint lama. Artefak lama di disk tetap mempunyai identitas run lama dan tidak dihapus otomatis.
+Architect menghasilkan panduan Markdown deterministik untuk dikerjakan developer. Langkah menunjuk file yang terbukti dibaca dengan `path_status: "existing"`, atau memakai `path_status: "not_applicable"` dan `path: null` untuk tindakan manual. Artefak memuat `run_id` dan dapat dicocokkan dengan state serta replay.
 
-## Metrik dan batas audit yang dituju
+## Metrik dan batas audit lokal
 
-Meja 1 menyimpan rata-rata CCN, p90, maksimum, jumlah fungsi CCN >15, jumlah fungsi, NLOC, dan jumlah file. CCN rendah pada sampel kecil tidak otomatis berarti kualitas kode tinggi.
+Meja 1 menyimpan estimasi CCN rata-rata, p90, maksimum, jumlah fungsi dengan CCN >15, jumlah fungsi, NLOC, dan jumlah file. Gunakan metrik tersebut sebagai bukti dalam cakupan audit.
 
 Test/CI berarti **bukti berkas ditemukan**, bukan test lulus atau CI sukses. Teknologi yang belum ditemukan berarti tidak ada bukti yang cocok pada berkas analisis, bukan bukti bahwa developer tidak menguasainya. Dependensi belum membuktikan teknologi digunakan dengan benar.
 
-Audit tidak mengimpor atau menjalankan kode target, tidak memasang dependensi target, dan tidak menjalankan hook/submodule. Batas implementasi:
+Audit membaca file target secara statis dan menerapkan batas berikut.
 
 | Batas | Nilai |
 | --- | --- |
-| Riwayat clone | 200 commit, satu branch, tanpa tag/submodule |
-| Timeout clone | 60 detik |
-| Budget clone terpantau | 100 MiB; pemantauan berkala, bukan kuota filesystem keras |
-| File yang diperiksa | Maks. 5.000 |
+| Entri yang dikunjungi | Maks. 5.000 |
 | Ukuran satu berkas | Maks. 500 KiB |
 | Total ukuran inspeksi | Maks. 25 MiB |
 | Pengecualian | Symlink/junction, vendor, node_modules, build, generated/minified, virtualenv |
@@ -121,7 +118,7 @@ Ini pembatasan audit MVP, bukan isolasi OS untuk input yang sepenuhnya bermusuha
 
 `data/hn_jobs_snapshot.json` berisi **8 deskripsi sintetis** bertanggal 2026-11-28. Demo browser mempunyai angka contoh sendiri, juga diberi label ilustratif. Angka keduanya tidak boleh dipresentasikan sebagai temuan HN aktual.
 
-Untuk beralih ke data nyata, ganti snapshot dengan entri terkurasi:
+Untuk memakai snapshot terkurasi, siapkan berkas JSON seperti berikut dan pilih dengan `--snapshot <PATH>`.
 
 ```json
 {
@@ -144,7 +141,7 @@ Jumlah sampel harus sesuai jumlah entri. Setiap entri `curated` wajib memiliki U
 | Three.js, OrbitControls, CSS2DRenderer | Tersedia; kantor 3D dan label tajam |
 | GSAP | Tersedia; transisi kamera |
 | Vite + lockfile npm | Tersedia; build statis, dependensi dipin |
-| Rust, Cargo, dan lockfile | CLI Rust awal tersedia untuk audit direktori lokal |
+| Rust, Cargo, dan lockfile | CLI Rust menjalankan kelima meja untuk audit direktori lokal |
 | Snapshot lowongan asli + URL + tanggal + metodologi | **Masih perlu dikurasi** sebelum membuat klaim pasar |
 | Pengukuran di laptop/perangkat target | Perlu untuk menetapkan target FPS/RAM yang dapat dipertanggungjawabkan |
 | Blender + GLB/glTF | Opsional untuk furnitur/karakter yang lebih realistis; scene saat ini dibuat dari geometri lokal |

@@ -1,6 +1,6 @@
 # Kontrak replay JSONL GitGuild v2.0
 
-Dokumen ini menetapkan keluaran lengkap untuk backend Rust dan cara UI membacanya. Pembaca browser ada di [src/replay.js](../src/replay.js), dan fixture lengkap ada di [public/demo/](../public/demo/). CLI Rust saat ini menghasilkan payload dasar dari dua tahap. Urutan pengembangan produsen ada di [panduan backend Rust](RUST_BACKEND.md). Skema Drizzle digunakan sebagai representasi penyimpanan.
+Dokumen ini menetapkan keluaran lima tahap dari CLI Rust dan cara UI membacanya. Browser membaca berkas melalui [parser replay](../src/replay.js). Untuk melihat format contoh, gunakan [fixture publik](../public/demo/) atau hasil [audit lokal](INSTRUCT.md#cli-rust). Skema Drizzle mendefinisikan model penyimpanan terpisah dari jalur replay JSONL.
 
 ## Satu berkas, satu run
 
@@ -29,7 +29,7 @@ Run lengkap memiliki satu `WORKING` dan satu `SUCCESS` per tahap. `ERROR` dipaka
 | `payload` | object | Data per tahap. Event `WORKING` dapat membawa `{}` |
 | `demo`, `data_kind` | opsional | Fixture publik menandai data ilustratif dengan `true` dan `"illustrative"` |
 
-Durasi audit sungguhan untuk Profiler tersedia pada `payload.audit_duration_ms`. Perubahan bidang kompatibel dapat memakai field opsional. Untuk perubahan yang mematahkan pembacaan data lama, rencanakan versi baru beserta fixture dan jalur migrasi.
+Produsen dapat menyertakan `payload.audit_duration_ms` untuk durasi audit terukur. `duration_ms` pada event tetap mengatur jeda replay. Perubahan bidang kompatibel dapat memakai field opsional. Untuk perubahan yang mematahkan pembacaan data lama, rencanakan versi baru beserta fixture dan jalur migrasi.
 
 ```jsonl
 {"schema_version":"2.0","run_id":"contoh-01","repo":"demo/python-api","event_id":"contoh-01:1","ts":1795827600,"duration_ms":2200,"agent_id":"profiler","desk_id":1,"stage":"STATIC_AUDIT","status":"WORKING","bubble_text":"Memeriksa bukti statis repositori.","payload":{},"demo":true,"data_kind":"illustrative"}
@@ -49,7 +49,7 @@ Prioritas yang dikenal adalah `security`, `tests`, `complexity`, `ci`, `stack`, 
 
 Model state lengkap berisi `schema_version`, `run_id`, `repo`, `metrics`, `stack`, `security`, `market`, `synthesis`, dan `mission`. Blueprint dan state ditulis sebagai artefak lokal bersama replay. UI mengunduh Markdown dari payload Architect, sehingga replay dapat dibuka tanpa artefak tambahan.
 
-Gunakan `[REDACTED]` sebagai representasi nilai credential pada jalur keluaran. Tuliskan ringkasan dan klasifikasi tanpa menyalin nilai asli atau cuplikan source yang sensitif ke JSONL, Markdown, state, atau log. Simpan hasil audit di luar `public/` sebelum memilih data yang layak dipublikasikan. Sentry Rust awal masih perlu diselaraskan dengan redaksi ini.
+Sentry Rust menggunakan `[REDACTED]` sebagai representasi nilai credential. Tuliskan ringkasan dan klasifikasi tanpa menyalin nilai asli atau cuplikan source yang sensitif ke JSONL, Markdown, state, atau log. Simpan hasil audit di luar `public/` sebelum memilih data yang layak dipublikasikan.
 
 ## Pembacaan lama dan kegagalan
 
@@ -57,4 +57,4 @@ Replay v1 memakai meja 1, 2, 3 untuk `profiler`, `market_hunter`, dan `gap_analy
 
 `seq` dan objek `error` terpisah tidak menjadi syarat format. Pada kegagalan tahap, produsen mengirim `ERROR` dengan ringkasan aman dan `payload.error_type`. Saat Gemini gagal dan misi template berhasil, Gap Analyst tetap mengirim `SUCCESS` dengan `generation_mode: "template"`.
 
-Parser menerima beberapa payload parsial untuk kompatibilitas. Karena itu, berkas berhasil diparse belum membuktikan semua panel bisa terisi. Contohnya, audit Rust awal mengirim `total_lines` dan `total_files`, sementara UI mengharapkan NLOC dan jumlah file yang dianalisis. Pakai [fixture ilustratif](../public/demo/) dan [pengujian UI](PLAYWRIGHT.md) untuk memverifikasi hasil sampai meja kelima.
+Parser menerima beberapa payload parsial untuk kompatibilitas. Verifikasi nilai yang dirender pada tiap panel dan isi unduhan Markdown saat menguji produsen. Pakai [fixture ilustratif](../public/demo/) dan [pengujian UI](PLAYWRIGHT.md) untuk memverifikasi hasil sampai meja kelima.

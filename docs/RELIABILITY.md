@@ -4,20 +4,21 @@ Pipeline audit lokal dan pemutar memiliki batas yang berbeda. Tabel berikut mera
 
 | Bagian | Batas yang diterapkan saat ini |
 | --- | --- |
-| Audit Rust awal | Menerima direktori lokal. Inventaris memakai filter beberapa direktori dan membaca file teks tanpa anggaran byte. Jalankan percobaan pada fixture lokal kecil dengan direktori kerja terpisah |
-| Secret Sentry Rust awal | Memindai teks pada berkas yang dikunjungi. Pipeline audit hanya menulis jumlah temuan, sementara subperintah `scan-security` mencetak nilai yang disamarkan |
+| Audit Rust | Menerima direktori lokal. Inventaris membatasi kunjungan hingga 5.000 entri, pembacaan hingga 500 KiB per file dan 25 MiB total. Output tiap run disimpan di luar target dan `public/` |
+| Secret Sentry | Memindai file teks dalam cakupan `local_files`. Laporan menyertakan total serta maksimal 200 detail dengan `[REDACTED]`. Cakupan saat ini meliputi file kerja yang terbaca tanpa pemeriksaan index atau riwayat Git |
+| Market Radar dan misi | Memakai snapshot lokal bertanggal dan perumusan misi berbasis aturan. Snapshot bawaan berisi delapan deskripsi ilustratif |
 | Replay browser | Hingga 5.000 event. Impor melalui UI dibatasi 1 MiB. Parser juga memeriksa panjang input dan kondisi setiap event |
 | Render browser | Kualitas HD memakai batas DPR 2 dan shadow map 2.048. Mode hemat daya membatasi DPR ke 1 dan mematikan shadow |
 
-Rujukan implementasi ada di [CLI Rust](../crates/gitguild-cli/src/main.rs), [Sentry Rust](../crates/gitguild-core/src/sentry/), [replay.js](../src/replay.js), dan [scene.js](../src/scene.js). Rencana batas inventaris, clone, dan Gemini tercatat di [panduan backend Rust](RUST_BACKEND.md).
+Rujukan implementasi ada di [inventaris Rust](../crates/gitguild-cli/src/repository.rs), [Sentry Rust](../crates/gitguild-core/src/sentry/), [replay.js](../src/replay.js), dan [scene.js](../src/scene.js). Rencana clone dan Gemini tercatat di [panduan backend Rust](RUST_BACKEND.md).
 
 ## Pemulihan saat gagal
 
-- Audit CLI awal gagal atau keluarannya terpotong. Periksa path dan izin baca pada fixture, lalu ulangi dari direktori kerja percobaan baru.
+- Audit CLI gagal. Periksa path target, snapshot, dan izin baca/tulis, lalu ulangi perintah. Baca path direktori run yang dicetak untuk menemukan hasil eksekusi terbaru.
 - Replay tidak valid. UI menampilkan kesalahan parsing atau validasi. Periksa file berdasarkan [kontrak JSONL](DATA_CONTRACT.md) dan perbaiki produsen jika field yang dibutuhkan panel hilang.
 - WebGL gagal. Browser tetap menyediakan status replay, panel bukti, dan unduhan. Uji jalur ini dengan [Playwright](PLAYWRIGHT.md).
 
-Pada pipeline Rust lengkap, tahap fatal perlu menerbitkan event `ERROR` yang aman dan menyertakan identitas run. Jika layanan Gemini gagal dan template berhasil, Gap Analyst melaporkan `generation_mode: "template"`. Gunakan `run_id` untuk mencocokkan JSONL, state, dan blueprint.
+CLI melaporkan kegagalan argumen, snapshot, dan publikasi lokal dengan exit code gagal. Penulisan memakai direktori staging sebelum direktori run diterbitkan. Gunakan `run_id` untuk mencocokkan JSONL, state, dan blueprint. Gap Analyst melaporkan `generation_mode: "template"` untuk misi berbasis aturan.
 
 ## Benchmark yang bisa dibandingkan
 

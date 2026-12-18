@@ -15,23 +15,15 @@ npm.cmd run dev
 
 Buka alamat yang dicetak Vite, biasanya `http://localhost:5173`. Pilih satu demo, jalankan replay, dan unduh blueprint setelah Architect selesai. Tiga demo di `public/demo/` merupakan fixture sintetis yang siap dipakai tanpa API key. Gunakan **Impor replay** untuk memeriksa output audit lokal.
 
-### CLI Rust awal
+### CLI Rust
 
-Checkout ini menyediakan CLI Rust untuk audit lokal. Perintah `audit` masih menulis ke `public/events.jsonl` relatif terhadap direktori kerja, jadi jalankan dari direktori percobaan di luar target audit. Pakai toolchain Rust dan `Cargo.lock`.
+Dengan toolchain Rust, jalankan audit terhadap direktori lokal yang diizinkan. Pilih direktori keluaran di luar target audit dan di luar `public/`.
 
 ```powershell
-$projectRoot = (Get-Location).Path
-$auditDir = Join-Path $projectRoot '.qa/rust-audit'
-New-Item -ItemType Directory $auditDir -Force | Out-Null
-Push-Location $auditDir
-try {
-    cargo run --manifest-path (Join-Path $projectRoot 'Cargo.toml') --locked -p gitguild-cli -- audit --path (Join-Path $projectRoot 'src')
-} finally {
-    Pop-Location
-}
+cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-src --output-dir .qa/runs
 ```
 
-Hasil percobaan ada di `.qa/rust-audit/public/events.jsonl` dan berisi empat event dasar Profiler dan Sentry. Gunakan fixture sintetis di `public/demo/` untuk memeriksa lima meja. CLI saat ini menerima path lokal dan berjalan tanpa `.env`. Tahap audit lengkap, prosedur konfigurasi, dan kriteria selesai tercatat di [panduan pengembangan backend Rust](RUST_BACKEND.md).
+CLI mencetak path ke `.qa/runs/<run_id>/events.jsonl`. Impor berkas itu lewat **Impor replay** untuk melihat sepuluh event dari lima meja. `analysis_state.json` dan `MISSION_CHALLENGE.md` berada dalam direktori run yang sama. Tanpa `--output-dir`, CLI memakai subdirektori `GitGuild` di folder sementara sistem. Audit lokal berjalan tanpa `.env` dan memakai aturan deterministik untuk misi. [Panduan backend Rust](RUST_BACKEND.md)
 
 ## Tes sebelum review
 
@@ -56,7 +48,7 @@ Jika payload berubah, tambahkan atau perbarui fixture sintetis yang dapat dibaca
 
 ## Perbarui snapshot pasar
 
-`data/hn_jobs_snapshot.json` adalah snapshot ilustratif untuk pengembangan Market Radar Rust. Kumpulan lokal harus memiliki tanggal, jenis snapshot, sumber, daftar lowongan dengan `text`, dan `sample_size` yang sama dengan jumlah entri. Untuk `snapshot_kind: "curated"`, beri setiap entri `source_url` berawalan HTTPS. Catat periode dan cara memilih sampel agar pembaca dapat menafsirkan hasil pencocokan. Demo browser memiliki data sintetisnya sendiri.
+Market Radar memakai snapshot ilustratif dari `data/hn_jobs_snapshot.json` yang dibundel saat kompilasi. Gunakan `--snapshot <PATH>` untuk memilih snapshot lokal lain. Snapshot harus memiliki tanggal, jenis snapshot, sumber, daftar lowongan dengan `text`, dan `sample_size` yang sama dengan jumlah entri. Untuk `snapshot_kind: "curated"`, beri setiap entri `source_url` berawalan HTTPS. Catat periode dan cara memilih sampel agar pembaca dapat menafsirkan hasil pencocokan. Demo browser memiliki data sintetisnya sendiri.
 
 ## Build dan verifikasi hosting
 
@@ -69,6 +61,6 @@ Gunakan fixture ilustratif untuk publikasi demo. Simpan audit nyata di direktori
 | Gejala | Pemeriksaan |
 | --- | --- |
 | Browser menolak berkas replay | Cek versi, pasangan `agent_id` dan `stage`, satu `run_id` dan `repo` per file, serta JSON yang valid di setiap baris |
-| Hanya dua meja memiliki data | Audit Rust awal mencakup Profiler dan Sentry. Pakai fixture sintetis lima meja untuk menguji replay lengkap |
+| Hanya dua meja memiliki data | Replay itu mungkin berasal dari CLI lama. Jalankan audit dengan CLI terbaru dan impor berkas dari direktori run yang dicetak |
 | Muncul panel fallback | WebGL gagal dibuat. Gunakan panel replay untuk memeriksa data, lalu ikuti panduan diagnostik browser di [Playwright](PLAYWRIGHT.md) |
-| Berkas audit terpotong atau tertimpa | Jalankan CLI awal dari direktori percobaan baru. Gunakan fixture demo saat memeriksa alur replay hingga Architect |
+| Direktori run gagal dibuat | Periksa izin tulis, ruang disk, dan lokasi `--output-dir`. Pilih direktori induk di luar target audit dan `public/` |

@@ -6,31 +6,29 @@ Commit `10224ff` menghapus `backend/` beserta template `.env.example` Python. Wo
 
 | Area | Kondisi Rust saat ini | Pekerjaan |
 | --- | --- | --- |
-| CLI dan artefak | `main.rs` menangani argumen, traversal, audit, dan serialisasi. `audit` menimpa `public/events.jsonl` relatif ke direktori kerja | Pisahkan tugas CLI, gunakan direktori output lokal per run, tangani galat I/O dan batas input |
-| Profiler | Menghitung baris dan file dengan `total_lines` dan `total_files`. Deteksi CI/test memakai substring path | Gunakan field `total_nloc` dan `total_files_analyzed`, bukti path lintas OS, kompleksitas per fungsi, dan deteksi stack |
-| Secret Sentry | Event `SUCCESS` membawa `findings_count`. Mask di pemindai masih mempertahankan prefiks credential | Tulis laporan lengkap dengan `[REDACTED]`, cakupan, `.gitignore`, dan lisensi. Pertahankan `SUCCESS` saat inspeksi selesai dengan temuan |
-| Meja 3–5 | `AuditPipeline` lima meja tersedia di core. Perintah `audit` masih menjalankan dua meja. Loader Market Radar mengharapkan benchmark per bahasa, sementara snapshot berisi daftar `jobs` | Selaraskan input snapshot dan payload tiap tahap dengan kontrak v2 sebelum menghubungkan pipeline lima meja ke CLI |
-| Konfigurasi dan integrasi | CLI belum membaca `.env`, mengambil repo publik, memanggil Gemini, atau menulis state JSON dan Markdown | Bangun run lokal tanpa key, lalu tambahkan adapter remote dan Gemini |
+| CLI dan artefak | `repository.rs` membuat inventaris. `publish.rs` menerbitkan sepuluh event v2, state JSON, dan Markdown dalam satu direktori run | Uji batas input serta jalur kegagalan I/O |
+| Profiler | Menghasilkan `total_nloc`, jumlah file, estimasi CCN, serta bukti stack, test, dan CI | Tambah cakupan analisis per bahasa melalui fixture yang dapat diulang |
+| Secret Sentry | Laporan `local_files` membawa total temuan, detail `[REDACTED]`, dan indikator `.gitignore` serta file lisensi | Tambahkan inventaris dari index Git jika audit membutuhkan cakupan file terlacak |
+| Meja 3–5 | Market Radar memakai snapshot lokal bertanggal. Gap Analyst dan Architect menghasilkan misi dan langkah berbasis aturan | Jaga kompatibilitas payload melalui pengujian hasil Rust di browser |
+| Konfigurasi dan integrasi | Snapshot dibundel dan dapat diganti dengan `--snapshot <PATH>`. Audit lokal berjalan tanpa key | Tambahkan adapter pengambilan repo jarak jauh dan Gemini sesuai kebutuhan |
 
-Pada `f87bdc6`, `cargo test --workspace --locked --offline` lulus 5 tes. `cargo fmt --all -- --check` masih melaporkan perbedaan format. Clippy dengan `-D warnings` melaporkan dua fungsi dengan terlalu banyak argumen dan dua konstruktor tanpa `Default`. Selesaikan temuan ini sebelum mengaktifkan CI Rust. Untuk mencoba CLI saat ini, ikuti [runbook](INSTRUCT.md#cli-rust-awal).
+Untuk mencoba CLI saat ini, ikuti [runbook](INSTRUCT.md#cli-rust). Jalankan pemeriksaan Cargo di bawah sebelum review perubahan.
 
 ## Pekerjaan berikutnya
 
-Mulai dari [output audit lokal dan inventaris](#1-cli-inventaris-dan-direktori-output). Saat dijalankan dari root GitGuild, CLI saat ini membuka `public/events.jsonl` dengan `File::create`, sehingga replay yang dilacak Git bisa tertimpa. Kerjakan jalur output terlebih dahulu, lalu satukan pembacaan file agar Profiler dan Sentry memakai data dan batas inspeksi yang sama.
+Audit lokal lima meja sudah tersedia. Pertahankan jalur CLI → JSONL → **Impor replay** saat memperluas cakupan analisis. Tahap pengembangan berikutnya dapat menambah cakupan file terlacak dan dukungan [repo GitHub publik yang diizinkan](#4-repo-github-publik-yang-diizinkan), kemudian menerapkan [adapter Gemini opsional](#5-adapter-gemini-opsional) jika diperlukan.
 
-Setelah audit lokal menghasilkan replay yang dapat diimpor dari direktori khusus, selaraskan payload Profiler dan Sentry. Lanjutkan dengan loader snapshot Market Radar dan kontrak Gap Analyst serta Architect. Hubungkan `AuditPipeline` ke CLI setelah ketiga tahap menghasilkan payload yang diterima UI. Konfigurasi Gemini menyusul setelah run lima meja berbasis template lulus pengujian.
-
-## Struktur Rust yang dituju
+## Struktur Rust dan rencana modul
 
 Pertahankan dua crate dalam workspace. `gitguild-cli` bergantung pada `gitguild-core`. Aturan audit dan tipe domain di core mendapat input eksplisit. Akses environment, filesystem, Git, HTTP, dan terminal berada di sisi CLI. Gunakan komposisi dengan `struct` dan `impl` untuk mengikat data serta perilaku, `enum` untuk pilihan tertutup, dan visibilitas privat untuk menjaga aturan tipe. [Enkapsulasi di Rust](https://doc.rust-lang.org/book/ch18-01-what-is-oo.html), [modul dan visibilitas](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html)
 
-| Lokasi yang direncanakan | Tanggung jawab |
+| Lokasi | Tanggung jawab |
 | --- | --- |
-| `crates/gitguild-cli/src/main.rs` | Parse argumen, muat konfigurasi sekali, rakit dependensi, jalankan perintah, petakan `Result` ke exit code |
-| `crates/gitguild-cli/src/config.rs` | Validasi argumen dan dotenv ke konfigurasi bertipe. Berikan credential hanya ke adapter Gemini |
-| `crates/gitguild-cli/src/repository/` | Validasi target, sediakan inventaris dan pembacaan berkas terbatas, tambahkan pengambilan repo publik saat dibutuhkan |
+| `crates/gitguild-cli/src/main.rs` | Parse argumen, muat snapshot, susun konteks audit, dan petakan `Result` ke exit code |
+| `crates/gitguild-cli/src/config.rs` | Rencana modul konfigurasi bertipe saat loader dotenv dibutuhkan. Berikan credential hanya ke adapter Gemini |
+| `crates/gitguild-cli/src/repository.rs` | Sediakan inventaris dan pembacaan berkas terbatas |
 | `crates/gitguild-cli/src/publish.rs` | Validasi batas artefak, tulis keluaran ke staging, lalu publikasikan satu direktori run |
-| `crates/gitguild-cli/src/gemini.rs` | Adapter opsional untuk klien HTTP dan cache misi |
+| `crates/gitguild-cli/src/gemini.rs` | Rencana adapter opsional untuk klien HTTP dan cache misi |
 | `crates/gitguild-core/src/schema.rs` | Tipe event, payload, status, dan state untuk kontrak replay. Pertahankan `schema_version: "2.0"` |
 | `crates/gitguild-core/src/pipeline.rs` | Urutkan lima tahap. Kelola transisi `WORKING` ke `SUCCESS` atau `ERROR`, kumpulkan hasil bertipe, dan batasi ketergantungan tiap tahap |
 | `crates/gitguild-core/src/{profiler,sentry,market,synthesis,mission}` | Logika untuk satu tahap. Pertahankan modul `sentry` yang sudah ada dan perbaiki kontrak keluarannya |
@@ -69,21 +67,21 @@ Pilihan model dibaca dari `GEMINI_MODEL`. Pastikan model tersedia dan kuotanya m
 
 ### 1. CLI, inventaris, dan direktori output
 
-Pertahankan nama `audit --path` dan `scan-security --path`. Beri `audit` opsi `--repo-id` untuk label target lokal dan `--output-dir` untuk direktori induk artefak yang wajib ditentukan. Contoh berikut menunjukkan perintah setelah PR fondasi selesai.
+`audit --path` menerima `--repo-id` sebagai label target lokal dan `--output-dir` sebagai direktori induk artefak. Jika tidak ditentukan, keluaran berada di subdirektori `GitGuild` dalam folder sementara sistem.
 
 ```powershell
 cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-src --output-dir .qa/runs
 ```
 
-Keluaran awal berada di `.qa/runs/<run_id>/events.jsonl` dan dibuka lewat **Impor replay**. Letakkan validasi argumen dan exit code di CLI, pembacaan file terbatas di modul `repository`, serta penulisan berkas di `publish.rs`. Jalankan tahap ini dengan data lokal dan tanpa kredensial. Migrasikan `generate.py` setelah jalur Rust yang setara teruji.
+Keluaran berada di `.qa/runs/<run_id>/`. Buka `events.jsonl` lewat **Impor replay**. Gunakan `--snapshot <PATH>` bila audit perlu memakai snapshot lokal selain snapshot bawaan.
 
-Satu inventaris dipakai seluruh tahap. Normalisasi path ke format relatif dengan pemisah `/`. Tolak traversal path dan lewati symlink, junction, direktori dependensi, serta generated/minified yang dikenali. Gunakan 5.000 file yang dikunjungi, 500 KiB per file, dan 25 MiB total pembacaan sebagai batas awal. Cek anggaran sebelum alokasi dan saat membaca. Urutkan hasil secara deterministik, catat file yang dilewati, dan bedakan peringatan cakupan dari kegagalan fatal. CLI membaca berkas dan metadata Git tanpa menjalankan kode atau instalasi dari target.
+Satu inventaris dipakai seluruh tahap. Inventaris menghasilkan path relatif dengan pemisah `/`, melewati symlink, junction, dan direktori dependensi yang dikenali, serta menerapkan batas 5.000 entri, 500 KiB per file dan 25 MiB total pembacaan. Audit membaca teks secara statis dan melaporkan peringatan cakupan bila entri terlewati.
 
-Validasi output di luar target audit dan `public/`. Gunakan ID unik untuk setiap run, dan gunakan ID tersebut sebagai nama subdirektori output. Tulis berkas lengkap pada direktori staging di filesystem yang sama, validasi, lalu rename ke direktori tujuan yang baru. Bila tahap gagal, simpan replay parsial yang valid dengan `ERROR` bila memungkinkan dan tandai state parsial bila ditulis. Buat Markdown hanya pada hasil Architect yang berhasil. Galat penulisan menghasilkan exit code gagal. Uji dua run berdekatan, path yang bentrok, dan kegagalan setelah berkas dipersiapkan.
+Publisher memvalidasi direktori output di luar target audit dan `public/`. Publisher menulis keluaran pada direktori staging dan menerbitkan satu subdirektori per run setelah artefak selesai ditulis. Kegagalan argumen, snapshot, atau penyimpanan menghasilkan exit code gagal.
 
-#### Kriteria selesai PR pertama
+#### Pengujian CLI dan publikasi
 
-- Audit atas fixture sintetis menghasilkan empat event dari dua meja. Parser frontend menerima JSONL, dan **Impor replay** dapat membukanya.
+- Audit atas fixture sintetis menghasilkan sepuluh event dari lima meja. Parser frontend menerima JSONL, **Impor replay** mengisi kelima panel, dan isi Markdown unduhan cocok dengan artefak CLI.
 - Dua run dengan target dan induk output yang sama mendapatkan dua subdirektori yang berbeda. Uji membandingkan checksum `public/events.jsonl` sebelum dan sesudah audit.
 - Path output yang berada di dalam target atau `public/`, target yang hilang, dan kegagalan tulis menghasilkan exit code gagal serta pesan aman. Direktori run yang sudah terbit tetap dapat dibaca setelah kegagalan.
 - Satu inventaris memberikan cakupan yang sama untuk Profiler dan Sentry. Fixture dengan file yang melewati batas menghasilkan peringatan cakupan.
@@ -92,13 +90,13 @@ Validasi output di luar target audit dan `public/`. Gunakan ID unik untuk setiap
 
 Profiler mencatat NLOC, jumlah file dan fungsi yang dianalisis, rata-rata CCN, p90, maksimum, jumlah fungsi dengan CCN > 15, serta bukti test, CI, dan stack. Definisikan NLOC sebagai baris kode di luar baris kosong dan komentar. Tentukan bahasa yang didukung untuk CCN dan uji parser dengan fixture. Laporkan cakupan metrik per bahasa. Tetapkan p90 dengan interpolasi linier pada kumpulan CCN terurut untuk mengikuti hasil lama. Deteksi test/CI dari komponen path dan manifest yang dikenal, dengan tes pemisah Windows dan Linux. Bukti berkas dilaporkan sebagai konfigurasi yang teramati.
 
-Sentry memeriksa file working tree yang terdaftar di index saat Git tersedia dan mencatat scope lokal untuk folder di luar Git. `.env` lokal yang tidak terlacak dikecualikan pada repo Git. Temuan menyimpan tipe, file relatif yang aman, baris, severity, dan marker tetap `[REDACTED]`. Laporkan cakupan, total dan batas detail, `.gitignore`, indikasi lisensi, dan `history_scanned: false`. Temuan memakai `SUCCESS`. `ERROR` berarti tahap gagal melakukan inspeksinya. Tes satu fixture bersih, satu dengan temuan sintetis, satu tanpa `.gitignore`, dan satu dengan target yang sebagian terlewati. Periksa bahwa stdout, stderr, JSONL, state, dan Markdown bebas nilai credential dan potongannya.
+Sentry memeriksa file teks dalam inventaris `local_files`. Laporan membawa `tracked_files_only: false` dan `history_scanned: false`. Detail temuan memakai tipe, file relatif yang aman, baris, severity, dan marker `[REDACTED]`. Laporan menyertakan total dan batas detail serta indikator keberadaan `.gitignore` dan lisensi. Event `SUCCESS` menunjukkan inspeksi selesai walau ada temuan. Uji hasil dengan fixture bersih, temuan sintetis, serta batas inspeksi.
 
 ### 3. Tiga tahap lanjutan tanpa LLM
 
 1. **Market Radar** membaca [snapshot repo](../data/hn_jobs_snapshot.json). Validasi skema, tanggal, ukuran sampel, dan URL sumber untuk data `curated`. Cocokkan istilah berdasarkan taksonomi yang juga dipakai Profiler. Hitung setiap skill maksimal sekali per deskripsi dan urutkan dengan tie-break stabil. Laporkan hasil sebagai kecocokan dalam snapshot bertanggal.
 2. **Gap Analyst** memilih satu misi dengan prioritas `security`, `tests`, `complexity`, `ci`, `stack`, lalu `maintenance`. Hasil menyertakan bukti dan `generation_mode: "template"`. Kekurangan bukti stack menjadi evaluasi relevansi, sehingga rekomendasi tetap sesuai konteks repo.
-3. **Mission Architect** menghasilkan `MISSION_CHALLENGE.md` dengan langkah dan kriteria selesai. Tandai path `existing`, `create`, atau `not_applicable` sesuai kontrak. Periksa keberadaan lewat metadata yang dibatasi agar berkas yang terlewat karena ukuran tetap diketahui. Pakai langkah manual bila path belum bisa dibuktikan aman. Markdown yang diunduh UI berasal dari payload Architect dan harus cocok dengan artefak.
+3. **Mission Architect** menghasilkan `MISSION_CHALLENGE.md` dengan langkah dan kriteria selesai. Path memakai `existing` ketika file terkait terbukti dibaca. Langkah lain memakai `not_applicable` dengan `path: null`. Markdown yang diunduh UI berasal dari payload Architect dan harus cocok dengan artefak CLI.
 
 Kriteria selesai tahap ini adalah sepuluh event v2 untuk run lengkap yang mengisi kelima panel dan menghasilkan `events.jsonl`, `analysis_state.json`, serta `MISSION_CHALLENGE.md` dengan identitas run yang konsisten. Uji nilai tiap panel dan hasil unduhan, karena parser menerima sebagian payload demi kompatibilitas. Penerbit JSONL memeriksa batas impor UI 1 MiB dan membatasi detail secara eksplisit. Pertahankan replay v1 dan jalur fallback WebGL.
 
