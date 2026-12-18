@@ -14,14 +14,14 @@ pub struct GapSynthesis {
     pub generation_mode: String,
 }
 
+#[derive(Default)]
 pub struct GapAnalyst;
 
 impl GapAnalyst {
     pub fn new() -> Self {
-        Self::default()
+        Self
     }
 
-    /// Mensintesis seluruh bukti fisik kode menjadi kesimpulan objektif
     pub fn analyze(
         &self,
         profiler: &ProfilerMetrics,

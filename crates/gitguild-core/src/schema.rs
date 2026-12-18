@@ -12,6 +12,18 @@ pub enum AgentId {
     MissionArchitect,
 }
 
+impl AgentId {
+    pub(crate) fn desk_id(&self) -> u8 {
+        match self {
+            Self::Profiler => 1,
+            Self::SecuritySentry => 2,
+            Self::MarketRadar => 3,
+            Self::GapAnalyst => 4,
+            Self::MissionArchitect => 5,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Stage {

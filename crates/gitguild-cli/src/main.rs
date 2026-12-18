@@ -1,7 +1,6 @@
 use clap::{Parser, Subcommand};
 use gitguild_core::schema::{AgentEvent, AgentId, Stage, Status};
 use gitguild_core::sentry::SecuritySentry;
-use gitguild_core::pipeline::{AuditContext, AuditPipeline};
 use serde_json::json;
 use std::fs::{self, File};
 use std::io::Write;
@@ -70,21 +69,6 @@ fn main() {
         }
 
         Commands::Audit { path } => {
-            
-            let has_gitignore = root.join(".gitignore").exists();
-            let has_license = root.join("LICENSE").exists() || root.join("LICENSE.md").exists();
-
-            let ctx = AuditContext {
-                run_id: &run_id,
-                repo: &repo,
-                scanned_files: &file_payloads,
-                has_ci: inventory.has_ci,
-                has_tests: inventory.has_tests,
-                has_gitignore,
-                has_license,
-            };
-
-            let result = pipeline.execute(&ctx);
             let root = Path::new(path);
             let run_id = format!("run-{}", get_ts());
             let output_path = Path::new("public/events.jsonl");

@@ -34,7 +34,6 @@ impl<'a> EventEmitter<'a> {
 
     fn emit(
         &mut self,
-        desk_id: u8,
         agent_id: AgentId,
         stage: Stage,
         status: Status,
@@ -47,6 +46,7 @@ impl<'a> EventEmitter<'a> {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64;
+        let desk_id = agent_id.desk_id();
 
         self.events.push(AgentEvent {
             schema_version: "2.0".to_string(),
@@ -137,8 +137,20 @@ impl AuditPipeline {
         };
 
         // MEJA 1
-        emitter.emit(1, AgentId::Profiler, Stage::StaticAudit, Status::Working, 100, format!("Membedah {} berkas sumber kode...", ctx.scanned_files.len()), json!({}));
-        emitter.emit(1, AgentId::Profiler, Stage::StaticAudit, Status::Success, 220, format!("{} NLOC (p90 CCN: {:.1}) | CI: {} | Test: {}", profiler_metrics.total_nloc, profiler_metrics.p90_ccn, if ctx.has_ci { "Ada ✓" } else { "Nol ✗" }, if ctx.has_tests { "Ada ✓" } else { "Nol ✗" }), json!(profiler_metrics));
+        emitter.emit(
+            AgentId::Profiler, Stage::StaticAudit, Status::Working, 100,
+            format!("Membedah {} berkas sumber kode...", ctx.scanned_files.len()),
+            json!({}),
+        );
+        emitter.emit(
+            AgentId::Profiler, Stage::StaticAudit, Status::Success, 220,
+            format!("{} NLOC (p90 CCN: {:.1}) | CI: {} | Test: {}",
+                profiler_metrics.total_nloc, profiler_metrics.p90_ccn,
+                if ctx.has_ci { "Ada ✓" } else { "Nol ✗" },
+                if ctx.has_tests { "Ada ✓" } else { "Nol ✗" }
+            ),
+            json!(profiler_metrics),
+        );
 
         // MEJA 2
         let sentry = SecuritySentry::default();
@@ -155,23 +167,62 @@ impl AuditPipeline {
             findings: findings.into_iter().take(10).collect(),
         };
 
-        emitter.emit(2, AgentId::SecuritySentry, Stage::SecurityScan, Status::Working, 120, "Memindai potensi kebocoran credential & audit lisensi...".into(), json!({}));
-        emitter.emit(2, AgentId::SecuritySentry, Stage::SecurityScan, Status::Success, 180, format!(".gitignore: {} | Lisensi: {} | Credential: {}", if ctx.has_gitignore { "Ada" } else { "Nol" }, if ctx.has_license { "Ada" } else { "Nol" }, if sentry_report.total_findings == 0 { "Aman ✓" } else { "Ada Temuan!" }), json!(sentry_report));
+        emitter.emit(
+            AgentId::SecuritySentry, Stage::SecurityScan, Status::Working, 120,
+            "Memindai potensi kebocoran credential & audit lisensi...".into(),
+            json!({}),
+        );
+        emitter.emit(
+            AgentId::SecuritySentry, Stage::SecurityScan, Status::Success, 180,
+            format!(".gitignore: {} | Lisensi: {} | Credential: {}",
+                if ctx.has_gitignore { "Ada" } else { "Nol" },
+                if ctx.has_license { "Ada" } else { "Nol" },
+                if sentry_report.total_findings == 0 { "Aman ✓" } else { "Ada Temuan!" }
+            ),
+            json!(sentry_report),
+        );
 
         // MEJA 3
         let market_report = self.market_radar.evaluate(&primary_lang, &detected_frameworks);
-        emitter.emit(3, AgentId::MarketRadar, Stage::MarketMatch, Status::Working, 150, format!("Mencocokkan dependensi ke standar lowongan {}...", market_report.target_role), json!({}));
-        emitter.emit(3, AgentId::MarketRadar, Stage::MarketMatch, Status::Success, 210, format!("Kesesuaian pasar: {:.0}% | Celah: {}", market_report.match_percentage, if market_report.missing_critical_skills.is_empty() { "Nol ✓".into() } else { market_report.missing_critical_skills.join(", ") }), json!(market_report));
+        emitter.emit(
+            AgentId::MarketRadar, Stage::MarketMatch, Status::Working, 150,
+            format!("Mencocokkan dependensi ke standar lowongan {}...", market_report.target_role),
+            json!({}),
+        );
+        emitter.emit(
+            AgentId::MarketRadar, Stage::MarketMatch, Status::Success, 210,
+            format!("Kesesuaian pasar: {:.0}% | Celah: {}",
+                market_report.match_percentage,
+                if market_report.missing_critical_skills.is_empty() { "Nol ✓".into() } else { market_report.missing_critical_skills.join(", ") }
+            ),
+            json!(market_report),
+        );
 
         // MEJA 4
         let synthesis = self.gap_analyst.analyze(&profiler_metrics, &sentry_report, &market_report);
-        emitter.emit(4, AgentId::GapAnalyst, Stage::Synthesis, Status::Working, 180, "Mensintesis kesenjangan bukti empiris vs target industri...".into(), json!({}));
-        emitter.emit(4, AgentId::GapAnalyst, Stage::Synthesis, Status::Success, 250, format!("Prioritas utama: {:?} ({} celah teridentifikasi)", synthesis.primary_priority, synthesis.rule_based_gaps.len()), json!(synthesis));
+        emitter.emit(
+            AgentId::GapAnalyst, Stage::Synthesis, Status::Working, 180,
+            "Mensintesis kesenjangan bukti empiris vs target industri...".into(),
+            json!({}),
+        );
+        emitter.emit(
+            AgentId::GapAnalyst, Stage::Synthesis, Status::Success, 250,
+            format!("Prioritas utama: {:?} ({} celah teridentifikasi)", synthesis.primary_priority, synthesis.rule_based_gaps.len()),
+            json!(synthesis),
+        );
 
         // MEJA 5
         let mission = self.mission_architect.design_mission(ctx.repo, &synthesis);
-        emitter.emit(5, AgentId::MissionArchitect, Stage::MissionGen, Status::Working, 140, "Menyusun cetak biru MISSION_CHALLENGE.md...".into(), json!({}));
-        emitter.emit(5, AgentId::MissionArchitect, Stage::MissionGen, Status::Success, 280, format!("Misi siap: {} ({} langkah)", mission.title, mission.steps.len()), json!(mission));
+        emitter.emit(
+            AgentId::MissionArchitect, Stage::MissionGen, Status::Working, 140,
+            "Menyusun cetak biru MISSION_CHALLENGE.md...".into(),
+            json!({}),
+        );
+        emitter.emit(
+            AgentId::MissionArchitect, Stage::MissionGen, Status::Success, 280,
+            format!("Misi siap: {} ({} langkah)", mission.title, mission.steps.len()),
+            json!(mission),
+        );
 
         let mission_md = mission.generated_markdown.clone();
 

@@ -26,13 +26,7 @@ pub struct MissionArchitect;
 
 impl MissionArchitect {
     pub fn new() -> Self {
-        Self::default()
-    }
-pub struct MissionArchitect;
-
-impl MissionArchitect {
-    pub fn new() -> Self {
-        Self::default()
+        Self
     }
 
     /// Merancang cetak biru tantangan konkret berdasarkan prioritas tertinggi
