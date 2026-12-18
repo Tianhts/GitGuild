@@ -127,15 +127,20 @@ function applySecurity(payload, illustrative = false) {
   const findings = payload.findings || [];
   const findingCount = payload.total_findings ?? findings.length;
   const scanned = payload.scanned !== false;
-  text('#security-state', !scanned ? 'Tidak dipindai' : findingCount ? 'Perlu ditinjau' : 'Pola tidak ditemukan');
+  const hasFindings = scanned && findingCount > 0;
+  text('#security-state', !scanned ? 'Tidak dipindai' : hasFindings ? 'Perlu ditinjau' : 'Pola tidak ditemukan');
   text('#security-count', scanned ? String(findingCount) : '—');
-  text('#security-scope', `${number(payload.scanned_files ?? 0)} file · ${illustrative ? 'data ilustratif' : payload.tracked_files_only ? 'file terlacak saat ini' : 'file saat ini'}`);
-  text('#security-gitignore', payload.has_gitignore ? 'Ditemukan' : 'Belum ditemukan');
+  text('#security-scope', `${number(payload.scanned_files)} file · ${illustrative ? 'data ilustratif' : payload.tracked_files_only ? 'file terlacak saat ini' : 'file saat ini'}`);
+  text('#security-gitignore', payload.has_gitignore == null ? 'Tidak tercatat' : payload.has_gitignore ? 'Ditemukan' : 'Belum ditemukan');
   text('#security-license', payload.license || 'Belum teridentifikasi');
-  text('#security-summary-text', !scanned ? 'Pemindaian belum dilakukan untuk sumber ini.' : findings.length ? 'Ada pola atau file sensitif yang perlu diperiksa. Nilai credential tidak disertakan.' : 'Tidak ditemukan pola secret yang dikenal pada file dalam cakupan pemindaian.');
+  let summary = 'Tidak ditemukan pola secret yang dikenal pada file dalam cakupan pemindaian.';
+  if (!scanned) summary = 'Pemindaian belum dilakukan untuk sumber ini.';
+  else if (findings.length) summary = 'Ada pola atau file sensitif yang perlu diperiksa. Nilai credential tidak disertakan.';
+  else if (hasFindings) summary = 'Replay ini hanya mencatat jumlah temuan.';
+  text('#security-summary-text', summary);
   text('#security-history', `Riwayat Git ${payload.history_scanned ? 'dipindai oleh sumber replay' : 'belum dipindai'}. .gitignore dan lisensi hanya diperiksa dari bukti file.${payload.warnings?.length ? ` ${payload.warnings.join(' ')}` : ''}`);
-  $('#security-panel').classList.toggle('has-findings', findings.length > 0);
-  $('#security-banner').hidden = findings.length === 0;
+  $('#security-panel').classList.toggle('has-findings', hasFindings);
+  $('#security-banner').hidden = !hasFindings;
   text('#security-banner-title', `${findingCount} temuan keamanan perlu ditinjau${illustrative ? ' · contoh ilustratif' : ''}`);
   const list = $('#security-findings');
   list.replaceChildren();
@@ -158,7 +163,7 @@ function applyMarket(payload) {
   const illustrative = payload.snapshot_kind === 'illustrative' || payload.is_illustrative || String(payload.source || '').toLowerCase().includes('illustrat');
   text('#market-sample', `${payload.sample_size ?? 0} SAMPEL`);
   text('#snapshot-description', `${illustrative ? 'Data ilustratif' : 'Snapshot lokal'} · ${date}`);
-  text('#market-footnote', illustrative ? 'Contoh sintetis untuk demo. Bukan statistik pasar kerja aktual.' : 'Snapshot terbatas; persentase kecocokan kata kunci bukan statistik seluruh pasar kerja.');
+  text('#market-footnote', illustrative ? 'Persentase dihitung dari contoh lowongan sintetis.' : 'Persentase dihitung dari kecocokan kata kunci dalam snapshot lokal.');
   const bars = $('#market-bars');
   bars.replaceChildren();
   const demands = payload.skill_demand || [];
@@ -359,24 +364,30 @@ function setQuality(value) {
   $('#quality-toggle').setAttribute('aria-label', `Kualitas render: ${{ auto: 'Otomatis', high: 'HD', low: 'Hemat daya' }[value]}`);
   toast(`Kualitas render: ${{ auto: 'otomatis', high: 'HD', low: 'hemat daya' }[value]}`);
 }
+function sourceLabel(source, events) {
+  const demo = source.startsWith('demo/') || events?.some(event =>
+    event.demo === true || event.data_kind === 'illustrative' || event.repo?.startsWith('demo/'),
+  );
+  if (demo) return 'DATA ILUSTRATIF';
+  return source === 'imported' ? 'FILE LOKAL' : 'PIPELINE LOKAL';
+}
 async function loadSelected(autoPlay = true) {
   loading = true;
   $('#repo-select').disabled = true;
   replay.pause();
   resetResults();
-  sourceFile = $('#repo-select').value;
+  const selectedSource = $('#repo-select').value;
+  sourceFile = selectedSource;
   const languages = { 'demo/python-api.jsonl': 'Python', 'demo/typescript-service.jsonl': 'TypeScript', 'demo/go-service.jsonl': 'Go' };
   text('#repo-language', languages[sourceFile] || 'Repository');
-  text('#source-label', sourceFile.startsWith('demo/') ? 'DATA ILUSTRATIF' : 'PIPELINE LOKAL');
+  text('#source-label', sourceLabel(selectedSource));
   try {
     const events = sourceFile === 'imported' && importedReplay
       ? replay.load(importedReplay.events, { autoPlay })
       : await replay.loadEvents(`${base}${sourceFile}`, { autoPlay });
     if (sourceFile === 'imported' && importedReplay) sourceFile = importedReplay.name;
     currentRepo = events?.[0]?.repo || '';
-    if (events?.some((event) => event.repo?.startsWith('demo/') || event.payload?.snapshot_kind === 'illustrative')) {
-      text('#source-label', 'DATA ILUSTRATIF');
-    }
+    text('#source-label', sourceLabel(selectedSource, events));
   } finally {
     loading = false;
     $('#repo-select').disabled = false;
@@ -469,7 +480,7 @@ $('#import-file').addEventListener('change', async (event) => {
     replay.load(events, { autoPlay: false });
     sourceFile = file.name;
     currentRepo = events[0]?.repo || file.name;
-    text('#source-label', 'FILE LOKAL');
+    text('#source-label', sourceLabel('imported', events));
     text('#repo-language', 'Import');
     const select = $('#repo-select');
     select.querySelector('option[value="imported"]')?.remove();

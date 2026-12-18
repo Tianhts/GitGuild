@@ -3,21 +3,36 @@ use crate::synthesis::GapSynthesis;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub const MISSION_FILENAME: &str = "MISSION_CHALLENGE.md";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PathStatus {
+    Existing,
+    Create,
+    NotApplicable,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ActionStep {
     pub step_number: usize,
     pub title: String,
+    #[serde(rename = "instructions", alias = "description")]
     pub description: String,
-    pub target_path: String,
-    pub path_status: String, // "create" | "existing" | "not_applicable"
+    #[serde(rename = "path", alias = "target_path")]
+    pub target_path: Option<String>,
+    pub path_status: PathStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MissionBlueprint {
+    pub filename: String,
     pub title: String,
     pub primary_objective: String,
     pub priority: Priority,
     pub steps: Vec<ActionStep>,
+    pub acceptance_criteria: Vec<String>,
+    #[serde(rename = "markdown", alias = "generated_markdown")]
     pub generated_markdown: String,
 }
 
@@ -29,109 +44,185 @@ impl MissionArchitect {
         Self
     }
 
-    /// Merancang cetak biru tantangan konkret berdasarkan prioritas tertinggi
-    pub fn design_mission(&self, repo_name: &str, synthesis: &GapSynthesis) -> MissionBlueprint {
-        let (title, objective, steps) = match synthesis.primary_priority {
+    pub fn design_mission(
+        &self,
+        repo_name: &str,
+        synthesis: &GapSynthesis,
+        scanned_files: &[(String, String)],
+    ) -> MissionBlueprint {
+        let (title, actions, criterion) = match synthesis.primary_priority {
             Priority::Security => (
-                "Hardening Keamanan & Redaksi Credential".to_string(),
-                "Bersihkan seluruh token/secret terdeteksi dan pasang perlindungan .gitignore.".to_string(),
-                vec![
-                    ActionStep {
-                        step_number: 1,
-                        title: "Sanitasi Berkas Sensitif".into(),
-                        description: "Pindahkan semua kunci API ke environment variable dan hapus dari commit history.".into(),
-                        target_path: ".env".into(),
-                        path_status: "create".into(),
-                    },
-                    ActionStep {
-                        step_number: 2,
-                        title: "Konfigurasi .gitignore".into(),
-                        description: "Pastikan .env, target/, dan kredensial diabaikan oleh Git.".into(),
-                        target_path: ".gitignore".into(),
-                        path_status: "existing".into(),
-                    },
+                "Tinjau temuan credential",
+                [
+                    (
+                        "Verifikasi dan tangani temuan",
+                        "Periksa lokasi dari laporan Sentry secara lokal. Cabut atau rotasi credential yang terkonfirmasi terpapar dan pindahkan nilai baru ke penyimpanan konfigurasi yang sesuai.",
+                        None,
+                    ),
+                    (
+                        "Cegah paparan ulang",
+                        "Tinjau aturan ignore untuk file konfigurasi lokal. Jalankan kembali audit dengan cakupan yang sama dan catat tindak lanjut temuan yang tersisa.",
+                        Some(".gitignore"),
+                    ),
                 ],
+                "Status tiap temuan tercatat dan credential yang terkonfirmasi terpapar sudah dicabut atau dirotasi di penyedia.",
             ),
             Priority::Tests => (
-                "Pembuktian Kualitas & Test Harness".to_string(),
-                "Bangun suite pengujian otomatis untuk memvalidasi fungsi inti repositori.".to_string(),
-                vec![
-                    ActionStep {
-                        step_number: 1,
-                        title: "Inisialisasi Direktori Pengujian".into(),
-                        description: "Buat direktori tests/ dan tambahkan minimal 3 unit test untuk fungsi utama.".into(),
-                        target_path: "tests/".into(),
-                        path_status: "create".into(),
-                    },
-                    ActionStep {
-                        step_number: 2,
-                        title: "Verifikasi Pengujian Lokal".into(),
-                        description: "Jalankan test harness dan pastikan exit code bernilai 0.".into(),
-                        target_path: "tests/".into(),
-                        path_status: "existing".into(),
-                    },
+                "Uji satu perilaku inti",
+                [
+                    (
+                        "Pilih perilaku dan kasus uji",
+                        "Pilih satu fungsi inti. Tulis kasus untuk input normal dan satu kondisi batas dengan runner pengujian proyek.",
+                        None,
+                    ),
+                    (
+                        "Verifikasi suite secara lokal",
+                        "Jalankan suite di lingkungan pengembangan tepercaya dan catat perintah yang dapat diulang.",
+                        Some("README.md"),
+                    ),
                 ],
+                "Kasus normal dan batas lulus dalam satu perintah pengujian yang terdokumentasi.",
             ),
             Priority::Complexity => (
-                "Refactoring Modularitas & Dekomposisi Fungsi".to_string(),
-                "Pecah fungsi dengan Cyclomatic Complexity tinggi (>15) menjadi modul yang lebih kecil.".to_string(),
-                vec![
-                    ActionStep {
-                        step_number: 1,
-                        title: "Ekstraksi Helper Function".into(),
-                        description: "Identifikasi percabangan bersarang dan pisahkan menjadi sub-fungsi independen.".into(),
-                        target_path: "src/".into(),
-                        path_status: "existing".into(),
-                    },
+                "Sederhanakan satu fungsi kompleks",
+                [
+                    (
+                        "Pastikan cakupan regresi",
+                        "Tinjau satu fungsi dengan banyak percabangan dan uji perilaku yang perlu dipertahankan.",
+                        None,
+                    ),
+                    (
+                        "Pisahkan tanggung jawab",
+                        "Ekstrak satu bagian dengan tanggung jawab jelas, jalankan tes regresi, lalu bandingkan estimasi kompleksitas sebelum dan sesudah perubahan.",
+                        None,
+                    ),
                 ],
+                "Tes regresi lulus dan hasil pengukuran fungsi yang sama tercatat sebelum dan sesudah perubahan.",
             ),
             Priority::Ci => (
-                "Otomasi Pipeline CI/CD".to_string(),
-                "Tambahkan GitHub Actions workflow untuk menguji kode otomatis di setiap push.".to_string(),
-                vec![
-                    ActionStep {
-                        step_number: 1,
-                        title: "Buat Workflow GitHub Actions".into(),
-                        description: "Buat berkas workflow untuk menjalankan linting dan test otomatis.".into(),
-                        target_path: ".github/workflows/ci.yml".into(),
-                        path_status: "create".into(),
-                    },
+                "Otomatiskan suite pengujian",
+                [
+                    (
+                        "Tetapkan perintah verifikasi",
+                        "Pastikan suite pengujian lulus secara lokal dan tentukan toolchain yang diperlukan runner.",
+                        Some("README.md"),
+                    ),
+                    (
+                        "Jalankan verifikasi di CI",
+                        "Konfigurasikan runner CI untuk memasang toolchain dan menjalankan perintah yang telah diverifikasi. Periksa log hasil run.",
+                        None,
+                    ),
                 ],
+                "Satu run CI berhasil menjalankan suite pengujian proyek.",
             ),
-            _ => (
-                "Modernisasi Stack & Penyelarasan Industri".to_string(),
-                "Integrasikan modul standar industri yang dicari pasar remote global.".to_string(),
-                vec![
-                    ActionStep {
-                        step_number: 1,
-                        title: "Adopsi Modul Containerization/Cache".into(),
-                        description: "Tambahkan Dockerfile atau konfigurasi Redis untuk membuktikan kapabilitas produksi.".into(),
-                        target_path: "Dockerfile".into(),
-                        path_status: "create".into(),
-                    },
+            Priority::Stack => (
+                "Evaluasi satu sinyal dari snapshot",
+                [
+                    (
+                        "Pilih sinyal yang relevan",
+                        "Gunakan daftar Market Radar dan cocokkan satu teknologi yang teramati dalam snapshot dengan kebutuhan proyek.",
+                        None,
+                    ),
+                    (
+                        "Catat keputusan evaluasi",
+                        "Dokumentasikan manfaat, biaya perubahan, dan cara menguji manfaatnya sebelum memutuskan adopsi.",
+                        Some("README.md"),
+                    ),
                 ],
+                "Keputusan adopsi atau penundaan menjelaskan kebutuhan proyek dan bukti yang dipakai.",
+            ),
+            Priority::Maintenance => (
+                "Jaga audit dan pengujian tetap berulang",
+                [
+                    (
+                        "Periksa petunjuk pengujian",
+                        "Verifikasi perintah pengujian yang terdokumentasi dari checkout pengembangan yang tepercaya.",
+                        Some("README.md"),
+                    ),
+                    (
+                        "Jadwalkan audit ulang",
+                        "Catat cakupan pemeriksaan saat ini dan ulangi audit setelah perubahan penting pada dependensi atau konfigurasi.",
+                        None,
+                    ),
+                ],
+                "Perintah tes dapat diulang dan cakupan audit pembanding tersedia.",
             ),
         };
 
-        let mut md = format!("# 🎯 MISSION CHALLENGE: {}\n\n", title);
-        md.push_str(&format!("> **Repositori Target:** `{}` | **Prioritas:** `{:?}`\n\n", repo_name, synthesis.primary_priority));
-        md.push_str(&format!("## 📌 Tujuan Utama\n{}\n\n", objective));
-        md.push_str("## 🛠️ Langkah Perbaikan Konkret\n\n");
-
+        let steps = actions
+            .into_iter()
+            .enumerate()
+            .map(|(index, (title, instructions, candidate))| {
+                let target_path = candidate
+                    .filter(|candidate| scanned_files.iter().any(|(path, _)| path == *candidate))
+                    .map(str::to_owned);
+                let path_status = if target_path.is_some() {
+                    PathStatus::Existing
+                } else {
+                    PathStatus::NotApplicable
+                };
+                ActionStep {
+                    step_number: index + 1,
+                    title: title.to_owned(),
+                    description: instructions.to_owned(),
+                    target_path,
+                    path_status,
+                }
+            })
+            .collect::<Vec<_>>();
+        let objective = &synthesis.summary_narrative;
+        let mut markdown = format!(
+            "# MISSION CHALLENGE\n\n## {title}\n\nRepositori {repo_name}\n\n{objective}\n\n## Langkah perbaikan\n\n"
+        );
         for step in &steps {
-            md.push_str(&format!("### Langkah {}: {}\n", step.step_number, step.title));
-            md.push_str(&format!("* **Target Berkas:** `{}` (Status: `{}`)\n", step.target_path, step.path_status));
-            md.push_str(&format!("* **Instruksi:** {}\n\n", step.description));
+            markdown.push_str(&format!(
+                "### {}. {}\n\n{}\n\n",
+                step.step_number, step.title, step.description
+            ));
+            if let Some(path) = &step.target_path {
+                markdown.push_str(&format!("Berkas yang ditemukan {path}\n\n"));
+            }
         }
-
-        md.push_str("---\n*Dokumen ini dibuat otomatis oleh GitGuild Mission Architect.*");
+        markdown.push_str(&format!("## Kriteria selesai\n\n- {criterion}\n"));
 
         MissionBlueprint {
-            title,
-            primary_objective: objective,
+            filename: MISSION_FILENAME.to_owned(),
+            title: title.to_owned(),
+            primary_objective: objective.clone(),
             priority: synthesis.primary_priority.clone(),
             steps,
-            generated_markdown: md,
+            acceptance_criteria: vec![criterion.to_owned()],
+            generated_markdown: markdown,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn security_blueprint_marks_only_observed_files_existing() {
+        let synthesis = GapSynthesis {
+            primary_priority: Priority::Security,
+            rule_based_strengths: vec![],
+            rule_based_gaps: vec![],
+            summary_narrative: "Tinjau temuan Sentry.".to_owned(),
+            generation_mode: "template".to_owned(),
+        };
+        let architect = MissionArchitect::new();
+        let absent = architect.design_mission("local/fixture", &synthesis, &[]);
+        assert!(absent.steps.iter().all(|step| {
+            step.path_status == PathStatus::NotApplicable && step.target_path.is_none()
+        }));
+
+        let files = [(".gitignore".to_owned(), ".env".to_owned())];
+        let present = architect.design_mission("local/fixture", &synthesis, &files);
+        let payload = serde_json::to_value(&present).unwrap();
+        assert_eq!(payload["filename"], MISSION_FILENAME);
+        assert_eq!(payload["priority"], "security");
+        assert_eq!(payload["steps"][1]["path_status"], "existing");
+        assert_eq!(payload["steps"][1]["path"], ".gitignore");
+        assert_eq!(payload["markdown"], present.generated_markdown);
     }
 }

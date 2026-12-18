@@ -30,6 +30,8 @@ function validatePayload(payload, index, { agent, status, legacy } = {}) {
   for (const field of numericFields) {
     if (payload[field] != null && (!Number.isFinite(payload[field]) || payload[field] < 0)) invalid(field);
   }
+  if (agent?.id === 'security_sentry' && payload.findings_count != null
+      && (!Number.isSafeInteger(payload.findings_count) || payload.findings_count < 0)) invalid('findings_count');
   if (payload.priority != null && !PRIORITIES.has(payload.priority)) invalid('priority');
   if (payload.findings != null) {
     if (!Array.isArray(payload.findings)) invalid('findings');
@@ -105,7 +107,8 @@ export function normalizeEvent(input, index = 0) {
   for (const field of ['run_id', 'repo']) {
     if (input[field] != null && (typeof input[field] !== 'string' || !input[field].trim())) throw new Error(`Event ${index + 1}: ${field} tidak valid.`);
   }
-  validatePayload(input.payload ?? {}, index, { agent, status: input.status, legacy });
+  const payload = input.payload ?? {};
+  validatePayload(payload, index, { agent, status: input.status, legacy });
   if (RAW_SECRET.test(JSON.stringify(input))) throw new Error(`Event ${index + 1}: pola credential mentah ditemukan. Redaksi nilai sebelum mengimpor replay.`);
   const duration = input.duration_ms ?? (input.status === 'WORKING' ? 2600 : 1800);
   if (!Number.isFinite(duration) || duration < 0) throw new Error(`Event ${index + 1}: duration_ms tidak valid.`);
@@ -122,7 +125,9 @@ export function normalizeEvent(input, index = 0) {
     desk_id: agent.deskId,
     stage: agent.stage,
     duration_ms: Math.min(8000, Math.max(600, duration)),
-    payload: input.payload ?? {},
+    payload: agent.id === 'security_sentry' && payload.total_findings == null && payload.findings_count != null
+      ? { ...payload, total_findings: payload.findings_count }
+      : payload,
   };
 }
 

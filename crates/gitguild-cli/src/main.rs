@@ -1,16 +1,20 @@
+mod publish;
+mod repository;
+
 use clap::{Parser, Subcommand};
-use gitguild_core::schema::{AgentEvent, AgentId, Stage, Status};
+use gitguild_core::pipeline::{AuditContext, AuditPipeline};
 use gitguild_core::sentry::SecuritySentry;
-use serde_json::json;
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
-use walkdir::WalkDir;
+use repository::Inventory;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const BUNDLED_SNAPSHOT: &str = include_str!("../../../data/hn_jobs_snapshot.json");
+const MAX_SNAPSHOT_BYTES: u64 = 1024 * 1024;
 
 #[derive(Parser)]
-#[command(name = "gitguild")]
-#[command(about = "GitGuild - High Performance Code Quality & Security Bureau")]
+#[command(name = "gitguild", about = "Audit statis dan replay GitGuild")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -18,211 +22,174 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Pindai keamanan credential (Meja 2)
+    /// Pindai pola credential pada direktori lokal
     ScanSecurity {
         #[arg(short, long, default_value = ".")]
-        path: String,
+        path: PathBuf,
     },
-    /// Jalankan audit lengkap dan tulis ke public/events.jsonl (Meja 1 & 2)
+    /// Jalankan lima tahap audit lokal dan simpan artefak dalam satu direktori run
     Audit {
         #[arg(short, long, default_value = ".")]
-        path: String,
+        path: PathBuf,
+        #[arg(long)]
+        repo_id: Option<String>,
+        #[arg(
+            long,
+            help = "Induk hasil audit (bawaan: folder sementara sistem/GitGuild)"
+        )]
+        output_dir: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Snapshot JSON lokal (bawaan: snapshot ilustratif GitGuild)"
+        )]
+        snapshot: Option<PathBuf>,
     },
 }
 
-fn get_ts() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64
-}
-
-fn main() {
-    let cli = Cli::parse();
-
-    match &cli.command {
-        Commands::ScanSecurity { path } => {
-            let sentry = SecuritySentry::default();
-            let root = Path::new(path);
-            println!("🛡️ Menjalankan Security Sentry pada: {}", root.display());
-
-            let mut total = 0;
-            for entry in WalkDir::new(root)
-                .into_iter()
-                .filter_entry(|e| {
-                    let n = e.file_name().to_string_lossy();
-                    n != ".git" && n != "node_modules" && n != "target" && n != "venv"
-                })
-                .filter_map(|e| e.ok())
-            {
-                if entry.file_type().is_file() {
-                    if let Ok(content) = fs::read_to_string(entry.path()) {
-                        let findings = sentry.scan_file_content(&entry.path().to_string_lossy(), &content);
-                        for f in findings {
-                            println!("  [TEMUAN] {} di {}:{} -> Nilai: {}", f.rule_id, f.file_path, f.line_number, f.masked_value);
-                            total += 1;
-                        }
-                    }
-                }
-            }
-            println!("\nSelesai: {} temuan keamanan.", total);
-        }
-
-        Commands::Audit { path } => {
-            let root = Path::new(path);
-            let run_id = format!("run-{}", get_ts());
-            let output_path = Path::new("public/events.jsonl");
-
-            // Buat folder public jika belum ada
-            if let Some(parent) = output_path.parent() {
-                fs::create_dir_all(parent).unwrap();
-            }
-
-            // Reset / Buat file events.jsonl baru
-            let mut file = File::create(output_path).expect("Gagal membuat public/events.jsonl");
-
-            println!("🚀 [BACKEND RUST] Memulai Pipeline Audit untuk: {}", root.display());
-
-            // ==========================================
-            // 1. MEJA 1: THE PROFILER (Statistik Kode)
-            // ==========================================
-            println!("  -> Menjalankan Meja 1: The Profiler...");
-            
-            let mut total_files = 0;
-            let mut total_lines = 0;
-            let mut has_ci = false;
-            let mut has_tests = false;
-
-            for entry in WalkDir::new(root)
-                .into_iter()
-                .filter_entry(|e| {
-                    let n = e.file_name().to_string_lossy();
-                    n != ".git" && n != "node_modules" && n != "target" && n != "venv" && n != "dist"
-                })
-                .filter_map(|e| e.ok())
-            {
-                let p = entry.path().to_string_lossy();
-                if p.contains(".github/workflows") || p.contains(".gitlab-ci") {
-                    has_ci = true;
-                }
-                if p.contains("test") || p.contains("spec") {
-                    has_tests = true;
-                }
-
-                if entry.file_type().is_file() {
-                    let ext = entry.path().extension().and_then(|s| s.to_str()).unwrap_or("");
-                    if ["rs", "js", "ts", "py", "html", "css"].contains(&ext) {
-                        total_files += 1;
-                        if let Ok(content) = fs::read_to_string(entry.path()) {
-                            total_lines += content.lines().count();
-                        }
-                    }
-                }
-            }
-
-            // Tulis Event Meja 1: Working
-            let evt1_start = AgentEvent {
-                schema_version: "2.0".to_string(),
-                run_id: run_id.clone(),
-                repo: "local/repo".to_string(),
-                event_id: "evt-01".to_string(),
-                ts: get_ts(),
-                duration_ms: 100,
-                agent_id: AgentId::Profiler,
-                desk_id: 1,
-                stage: Stage::StaticAudit,
-                status: Status::Working,
-                bubble_text: format!("Membedah {} berkas sumber kode...", total_files),
-                payload: json!({ "files_found": total_files }),
-            };
-            writeln!(file, "{}", serde_json::to_string(&evt1_start).unwrap()).unwrap();
-
-            // Tulis Event Meja 1: Success
-            let evt1_done = AgentEvent {
-                schema_version: "2.0".to_string(),
-                run_id: run_id.clone(),
-                repo: "local/repo".to_string(),
-                event_id: "evt-02".to_string(),
-                ts: get_ts(),
-                duration_ms: 250,
-                agent_id: AgentId::Profiler,
-                desk_id: 1,
-                stage: Stage::StaticAudit,
-                status: Status::Success,
-                bubble_text: format!("{} baris kode | CI: {} | Test: {}", 
-                    total_lines, 
-                    if has_ci { "Ada ✓" } else { "Nol ✗" },
-                    if has_tests { "Ada ✓" } else { "Nol ✗" }
-                ),
-                payload: json!({
-                    "total_lines": total_lines,
-                    "total_files": total_files,
-                    "has_ci": has_ci,
-                    "has_tests": has_tests
-                }),
-            };
-            writeln!(file, "{}", serde_json::to_string(&evt1_done).unwrap()).unwrap();
-
-            // ==========================================
-            // 2. MEJA 2: SECURITY SENTRY
-            // ==========================================
-            println!("  -> Menjalankan Meja 2: Security Sentry...");
-            let sentry = SecuritySentry::default();
-            let mut secret_findings_count = 0;
-
-            let evt2_start = AgentEvent {
-                schema_version: "2.0".to_string(),
-                run_id: run_id.clone(),
-                repo: "local/repo".to_string(),
-                event_id: "evt-03".to_string(),
-                ts: get_ts(),
-                duration_ms: 120,
-                agent_id: AgentId::SecuritySentry,
-                desk_id: 2,
-                stage: Stage::SecurityScan,
-                status: Status::Working,
-                bubble_text: "Memindai potensi kebocoran API Key...".to_string(),
-                payload: json!({}),
-            };
-            writeln!(file, "{}", serde_json::to_string(&evt2_start).unwrap()).unwrap();
-
-            for entry in WalkDir::new(root)
-                .into_iter()
-                .filter_entry(|e| {
-                    let n = e.file_name().to_string_lossy();
-                    n != ".git" && n != "node_modules" && n != "target" && n != "venv" && n != "dist"
-                })
-                .filter_map(|e| e.ok())
-            {
-                if entry.file_type().is_file() {
-                    if let Ok(content) = fs::read_to_string(entry.path()) {
-                        let findings = sentry.scan_file_content(&entry.path().to_string_lossy(), &content);
-                        secret_findings_count += findings.len();
-                    }
-                }
-            }
-
-            let evt2_done = AgentEvent {
-                schema_version: "2.0".to_string(),
-                run_id: run_id.clone(),
-                repo: "local/repo".to_string(),
-                event_id: "evt-04".to_string(),
-                ts: get_ts(),
-                duration_ms: 300,
-                agent_id: AgentId::SecuritySentry,
-                desk_id: 2,
-                stage: Stage::SecurityScan,
-                status: Status::Success,
-                bubble_text: if secret_findings_count == 0 {
-                    "Tidak ditemukan pola credential yang dikenal pada file yang dibaca.".to_string()
-                } else {
-                    format!("Waspada: {} potensi secret ditemukan!", secret_findings_count)
-                },
-                payload: json!({ "findings_count": secret_findings_count }),
-            };
-            writeln!(file, "{}", serde_json::to_string(&evt2_done).unwrap()).unwrap();
-
-            println!("\n✅ Pipeline Selesai! Berkas 'public/events.jsonl' berhasil diperbarui.");
+fn main() -> ExitCode {
+    match run(Cli::parse().command) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Audit gagal. {error}");
+            ExitCode::FAILURE
         }
     }
+}
+
+fn run(command: Commands) -> Result<(), String> {
+    match command {
+        Commands::ScanSecurity { path } => {
+            let root = audit_root(&path)?;
+            let inventory = Inventory::inspect(&root);
+            let report = SecuritySentry::default().report(
+                &inventory.files,
+                inventory.has_gitignore,
+                inventory.has_license,
+                inventory.skipped_files,
+            );
+            for finding in report.findings {
+                println!(
+                    "  [TEMUAN] {} di {}:{} | {}",
+                    finding.rule_id, finding.file_path, finding.line_number, finding.masked_value
+                );
+            }
+            println!(
+                "{} temuan pola credential pada {} file yang dibaca.",
+                report.total_findings,
+                inventory.files.len()
+            );
+            if report.findings_truncated {
+                println!("Jumlah detail yang ditampilkan dibatasi.");
+            }
+            if inventory.skipped_files > 0 {
+                println!("Sebagian entri terlewati karena filter pembacaan atau batas inspeksi.");
+            }
+            Ok(())
+        }
+        Commands::Audit {
+            path,
+            repo_id,
+            output_dir,
+            snapshot,
+        } => {
+            let root = audit_root(&path)?;
+            let output_dir = std::path::absolute(
+                output_dir.unwrap_or_else(|| std::env::temp_dir().join("GitGuild")),
+            )
+            .map_err(|error| format!("Output tidak dapat digunakan. {error}"))?;
+            let destination = publish::destination(&output_dir, &root)
+                .map_err(|error| format!("Output tidak dapat digunakan. {error}"))?;
+            let repo = repo_label(&root, repo_id.as_deref())?;
+            let pipeline = match snapshot {
+                Some(path) => AuditPipeline::new(&read_snapshot(&path)?),
+                None => AuditPipeline::new(BUNDLED_SNAPSHOT),
+            }?;
+            let inventory = Inventory::inspect(&root);
+            let run_id = publish::new_run_id();
+            let context = AuditContext {
+                run_id: &run_id,
+                repo: &repo,
+                scanned_files: &inventory.files,
+                has_ci: inventory.has_ci,
+                has_tests: inventory.has_tests,
+                has_gitignore: inventory.has_gitignore,
+                has_license: inventory.has_license,
+                skipped_files: inventory.skipped_files,
+            };
+            let result = pipeline.execute(&context);
+            publish::write_run(&destination, &context, &result)
+                .map_err(|error| format!("Gagal menyimpan artefak. {error}"))?;
+
+            println!("Audit selesai. {} event dari 5 meja.", result.events.len());
+            if inventory.files.is_empty() {
+                println!("Tidak ada file yang terbaca. Replay merekam cakupan audit kosong.");
+            }
+            println!(
+                "Replay untuk Impor replay: {}",
+                output_dir.join(&run_id).join("events.jsonl").display()
+            );
+            Ok(())
+        }
+    }
+}
+
+fn audit_root(path: &Path) -> Result<PathBuf, String> {
+    fs::canonicalize(path)
+        .ok()
+        .filter(|root| root.is_dir())
+        .ok_or_else(|| "Target audit harus berupa direktori yang tersedia.".into())
+}
+
+fn read_snapshot(path: &Path) -> Result<String, String> {
+    let metadata = fs::metadata(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "File snapshot tidak ditemukan. Periksa path --snapshot atau hapus opsi itu untuk memakai snapshot bawaan."
+        } else {
+            "File snapshot tidak dapat diakses."
+        }
+        .to_owned()
+    })?;
+    if !metadata.is_file() {
+        return Err("Snapshot harus berupa file JSON lokal.".into());
+    }
+    let mut snapshot = String::new();
+    let bytes_read = fs::File::open(path)
+        .and_then(|file| {
+            file.take(MAX_SNAPSHOT_BYTES + 1)
+                .read_to_string(&mut snapshot)
+        })
+        .map_err(|_| "Snapshot tidak dapat dibaca sebagai UTF-8.".to_owned())?;
+    if bytes_read as u64 > MAX_SNAPSHOT_BYTES {
+        return Err("Ukuran snapshot melebihi 1 MiB.".into());
+    }
+    Ok(snapshot)
+}
+
+fn repo_label(path: &Path, explicit: Option<&str>) -> Result<String, String> {
+    let sentry = SecuritySentry::default();
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 100
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+            && !sentry.is_sensitive_text(part)
+    };
+    if let Some(label) = explicit {
+        return label
+            .split_once('/')
+            .filter(|(owner, name)| valid(owner) && valid(name))
+            .map(|_| label.to_owned())
+            .ok_or_else(|| {
+                "Label repo harus berbentuk owner/nama dengan komponen yang valid.".into()
+            });
+    }
+    let name = path
+        .file_name()
+        .and_then(|part| part.to_str())
+        .filter(|name| valid(name))
+        .unwrap_or("repo");
+    Ok(format!("local/{name}"))
 }

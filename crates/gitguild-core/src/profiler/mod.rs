@@ -1,9 +1,13 @@
+use crate::market::detect_skills;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StackEvidence {
     pub primary_language: String,
+    #[serde(rename = "stack")]
     pub detected_frameworks: Vec<String>,
     pub manifest_files: Vec<String>,
 }
@@ -11,19 +15,162 @@ pub struct StackEvidence {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ProfilerMetrics {
     pub total_files_analyzed: usize,
+    pub total_functions: usize,
     pub total_nloc: usize,
     pub avg_ccn: f64,
     pub p90_ccn: f64,
     pub max_ccn: usize,
+    #[serde(rename = "high_complexity_funcs")]
     pub high_ccn_count: usize,
     pub has_ci: bool,
     pub has_tests: bool,
+    #[serde(flatten)]
     pub stack: StackEvidence,
 }
 
 pub struct CodeProfiler;
 
 impl CodeProfiler {
+    pub fn profile(files: &[(String, String)], has_ci: bool, has_tests: bool) -> ProfilerMetrics {
+        let mut languages = BTreeMap::new();
+        let mut skills = BTreeSet::new();
+        let mut manifests = BTreeSet::new();
+        let mut complexities = Vec::new();
+        let mut total_nloc = 0;
+        let mut source_files = 0;
+
+        for (path, content) in files {
+            if let Some(language) = Self::source_language(path) {
+                source_files += 1;
+                total_nloc += Self::count_nloc(content);
+                *languages.entry(language).or_insert(0) += 1;
+                if !matches!(language, "HTML" | "CSS") {
+                    complexities.extend(Self::analyze_complexity(content));
+                }
+            }
+            Self::record_manifest(path, content, &mut skills, &mut manifests);
+        }
+
+        skills.extend(languages.keys().map(|language| (*language).to_owned()));
+        let primary_language = languages
+            .into_iter()
+            .max_by_key(|(language, count)| (*count, std::cmp::Reverse(*language)))
+            .map_or("Tidak teridentifikasi", |(language, _)| language)
+            .to_owned();
+        if has_ci {
+            skills.insert("CI/CD".to_owned());
+        }
+        if has_tests {
+            skills.insert("Unit Testing".to_owned());
+        }
+
+        let total_functions = complexities.len();
+        let avg_ccn = if total_functions == 0 {
+            0.0
+        } else {
+            complexities.iter().sum::<usize>() as f64 / total_functions as f64
+        };
+        let high_ccn_count = complexities.iter().filter(|&&ccn| ccn > 15).count();
+        let max_ccn = complexities.iter().copied().max().unwrap_or(0);
+
+        ProfilerMetrics {
+            total_files_analyzed: source_files,
+            total_functions,
+            total_nloc,
+            avg_ccn: (avg_ccn * 100.0).round() / 100.0,
+            p90_ccn: (Self::calculate_p90(complexities) * 100.0).round() / 100.0,
+            max_ccn,
+            high_ccn_count,
+            has_ci,
+            has_tests,
+            stack: StackEvidence {
+                primary_language,
+                detected_frameworks: skills.into_iter().collect(),
+                manifest_files: manifests.into_iter().collect(),
+            },
+        }
+    }
+
+    fn source_language(path: &str) -> Option<&'static str> {
+        match Path::new(path)
+            .extension()?
+            .to_str()?
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "rs" => Some("Rust"),
+            "py" => Some("Python"),
+            "js" | "jsx" | "mjs" | "cjs" => Some("JavaScript"),
+            "ts" | "tsx" | "mts" | "cts" => Some("TypeScript"),
+            "go" => Some("Go"),
+            "html" => Some("HTML"),
+            "css" => Some("CSS"),
+            _ => None,
+        }
+    }
+
+    fn record_manifest(
+        path: &str,
+        content: &str,
+        skills: &mut BTreeSet<String>,
+        manifests: &mut BTreeSet<String>,
+    ) {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let stack = match name {
+            "Dockerfile"
+            | "compose.yaml"
+            | "compose.yml"
+            | "docker-compose.yaml"
+            | "docker-compose.yml" => "Docker",
+            "Cargo.toml" => "Rust",
+            "package.json" => {
+                if let Ok(manifest) = serde_json::from_str::<serde_json::Value>(content) {
+                    for section in [
+                        "dependencies",
+                        "devDependencies",
+                        "peerDependencies",
+                        "optionalDependencies",
+                    ] {
+                        if let Some(dependencies) = manifest[section].as_object() {
+                            for name in dependencies.keys() {
+                                skills.extend(detect_skills(name));
+                            }
+                        }
+                    }
+                }
+                "Node.js"
+            }
+            "requirements.txt" => {
+                for requirement in content.lines().map(str::trim) {
+                    let name = requirement
+                        .split(|ch: char| {
+                            !ch.is_ascii_alphanumeric() && !matches!(ch, '_' | '-' | '.')
+                        })
+                        .next()
+                        .unwrap_or_default();
+                    if name.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
+                        skills.extend(detect_skills(name));
+                    }
+                }
+                "Python"
+            }
+            "go.mod" => {
+                for dependency in content.lines().filter_map(|line| {
+                    let declaration = line.split_once("//").map_or(line, |(line, _)| line).trim();
+                    let fields = declaration.strip_prefix("require ").unwrap_or(declaration);
+                    let (module, version) = fields.split_once(char::is_whitespace)?;
+                    version.trim_start().starts_with('v').then_some(module)
+                }) {
+                    skills.extend(detect_skills(dependency));
+                }
+                "Go"
+            }
+            _ => return,
+        };
+        skills.insert(stack.to_owned());
+        manifests.insert(name.to_owned());
+    }
+
     /// Menghitung NLOC (Non-comment, non-empty lines of code)
     pub fn count_nloc(content: &str) -> usize {
         content
@@ -32,71 +179,78 @@ impl CodeProfiler {
             .filter(|l| {
                 !l.is_empty()
                     && !l.starts_with("//")
-                    && !l.starts_with('#')
+                    && (!l.starts_with('#') || l.starts_with("#["))
                     && !l.starts_with("/*")
+                    && !l.starts_with("<!--")
                     && !l.starts_with('*')
             })
             .count()
     }
 
-    /// Menghitung kompleksitas siklomatik dasar berdasarkan titik percabangan
+    /// Estimasi CCN berdasarkan deklarasi fungsi dan penanda percabangan per baris.
     pub fn analyze_complexity(content: &str) -> Vec<usize> {
         let mut complexities = Vec::new();
-        let mut current_ccn = 1usize;
-        let mut in_function = false;
+        let mut active_function: Option<(usize, bool, usize)> = None;
 
         let branch_keywords = [
-            "if ", "else if ", "match ", "switch ", "case ", "for ", "while ", "catch ", "except ",
-            "&&", "||", " ? ",
+            "if ", "match ", "switch ", "case ", "for ", "while ", "catch ", "except ", "&&", "||",
+            " ? ",
         ];
 
         for line in content.lines() {
             let trimmed = line.trim();
 
-            // Deteksi fungsi sederhana lintas bahasa (fn, def, function)
-            if trimmed.starts_with("fn ")
-                || trimmed.starts_with("pub fn ")
-                || trimmed.starts_with("def ")
-                || trimmed.starts_with("function ")
-                || (trimmed.contains("(") && trimmed.ends_with("{") && !trimmed.starts_with("if"))
+            if trimmed.is_empty()
+                || ["//", "#", "/*", "*"]
+                    .iter()
+                    .any(|prefix| trimmed.starts_with(prefix))
             {
-                if in_function {
-                    complexities.push(current_ccn);
+                continue;
+            }
+            let indent = line.len() - line.trim_start().len();
+            let declaration = trimmed.strip_prefix("export ").unwrap_or(trimmed);
+            let declaration = declaration.strip_prefix("pub ").unwrap_or(declaration);
+            let declaration = declaration.strip_prefix("async ").unwrap_or(declaration);
+            let python = declaration.starts_with("def ");
+            let function = python
+                || ["fn ", "func ", "function ", "function* "]
+                    .iter()
+                    .any(|prefix| declaration.starts_with(prefix));
+
+            if function && declaration.contains('(') && !declaration.ends_with(';') {
+                if let Some((_, _, complexity)) = active_function.take() {
+                    complexities.push(complexity);
                 }
-                in_function = true;
-                current_ccn = 1;
+                let complexity = 1 + count_branches(declaration, &branch_keywords);
+                if !python && declaration.contains('{') && declaration.ends_with('}') {
+                    complexities.push(complexity);
+                } else {
+                    active_function = Some((indent, python, complexity));
+                }
                 continue;
             }
 
-            if in_function {
-                for kw in &branch_keywords {
-                    if trimmed.contains(kw) {
-                        current_ccn += 1;
-                    }
-                }
-                if trimmed == "}" {
-                    complexities.push(current_ccn);
-                    current_ccn = 1;
-                    in_function = false;
+            if let Some((start, python, complexity)) = active_function.as_mut() {
+                let ended = indent <= *start && (*python || trimmed.starts_with('}'));
+                if ended {
+                    complexities.push(*complexity);
+                    active_function = None;
+                } else {
+                    *complexity += count_branches(trimmed, &branch_keywords);
                 }
             }
         }
 
-        if in_function {
-            complexities.push(current_ccn);
+        if let Some((_, _, complexity)) = active_function {
+            complexities.push(complexity);
         }
-
-        if complexities.is_empty() {
-            vec![1]
-        } else {
-            complexities
-        }
+        complexities
     }
 
     /// Menghitung persentil 90 (p90) dengan interpolasi linier pada data terurut
     pub fn calculate_p90(mut values: Vec<usize>) -> f64 {
         if values.is_empty() {
-            return 1.0;
+            return 0.0;
         }
         values.sort_unstable();
         let n = values.len();
@@ -118,6 +272,13 @@ impl CodeProfiler {
     }
 }
 
+fn count_branches(line: &str, keywords: &[&str]) -> usize {
+    keywords
+        .iter()
+        .map(|keyword| line.matches(keyword).count())
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +294,30 @@ mod tests {
         let values = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
         let p90 = CodeProfiler::calculate_p90(values);
         assert!((p90 - 9.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn profile_counts_source_without_inventing_functions_and_serializes_stack() {
+        let files = [
+            (
+                "src/settings.ts".to_owned(),
+                "export const limit = 42;".to_owned(),
+            ),
+            ("README.md".to_owned(), "Deskripsi proyek".to_owned()),
+            (
+                "package.json".to_owned(),
+                r#"{"dependencies":{"redis":"1.0"}}"#.to_owned(),
+            ),
+        ];
+        let metrics = CodeProfiler::profile(&files, false, false);
+        assert_eq!(metrics.total_files_analyzed, 1);
+        assert_eq!(metrics.total_functions, 0);
+        assert_eq!(metrics.max_ccn, 0);
+        let payload = serde_json::to_value(metrics).unwrap();
+        assert_eq!(payload["primary_language"], "TypeScript");
+        assert_eq!(
+            payload["stack"],
+            serde_json::json!(["Node.js", "Redis", "TypeScript"])
+        );
     }
 }

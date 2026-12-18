@@ -7,9 +7,13 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct GapSynthesis {
+    #[serde(rename = "priority", alias = "primary_priority")]
     pub primary_priority: Priority,
+    #[serde(rename = "strengths", alias = "rule_based_strengths")]
     pub rule_based_strengths: Vec<String>,
+    #[serde(rename = "observed_gaps", alias = "rule_based_gaps")]
     pub rule_based_gaps: Vec<String>,
+    #[serde(rename = "actionable_mission", alias = "summary_narrative")]
     pub summary_narrative: String,
     pub generation_mode: String,
 }
@@ -30,62 +34,72 @@ impl GapAnalyst {
     ) -> GapSynthesis {
         let mut strengths = Vec::new();
         let mut gaps = Vec::new();
-        let mut primary_priority = Priority::Maintenance;
+        let has_findings = sentry.total_findings > 0;
+        let has_complex_functions = profiler.high_ccn_count > 0;
+        let has_market_gaps = market.sample_size > 0 && !market.missing_market_skills.is_empty();
 
-        // 1. Evaluasi Keamanan (Prioritas Tertinggi)
-        if sentry.total_findings > 0 {
-            primary_priority = Priority::Security;
-            gaps.push(format!("Ditemukan {} potensi kebocoran credential di file repositori.", sentry.total_findings));
+        if has_findings {
+            gaps.push(format!(
+                "Ada {} pola atau file sensitif yang perlu ditinjau dalam cakupan audit.",
+                sentry.total_findings
+            ));
+        }
+
+        if sentry.has_gitignore {
+            strengths.push("Berkas `.gitignore` ditemukan di root audit.".to_owned());
         } else {
-            strengths.push("Kebersihan credential terjaga (0 token/kunci terdeteksi).".to_string());
+            gaps.push("Berkas `.gitignore` tidak ditemukan di root audit.".to_owned());
         }
 
-        if !sentry.has_gitignore {
-            gaps.push("Berkas .gitignore tidak ditemukan di root repositori.".to_string());
+        if profiler.has_tests {
+            strengths.push("Bukti berkas pengujian ditemukan.".to_owned());
         } else {
-            strengths.push("Berkas .gitignore terkonfigurasi aktif.".to_string());
+            gaps.push("Bukti berkas pengujian belum ditemukan dalam cakupan audit.".to_owned());
         }
 
-        // 2. Evaluasi Pengujian & Kompleksitas
-        if !profiler.has_tests && primary_priority == Priority::Maintenance {
-            primary_priority = Priority::Tests;
-            gaps.push("Tidak ada folder atau berkas unit test yang terdeteksi.".to_string());
-        } else if profiler.has_tests {
-            strengths.push("Disiplin pengujian terdeteksi (folder tests/ terkonfigurasi).".to_string());
+        if has_complex_functions {
+            gaps.push(format!(
+                "Estimasi menemukan {} fungsi dengan CCN di atas 15.",
+                profiler.high_ccn_count
+            ));
         }
 
-        if profiler.p90_ccn > 15.0 && primary_priority == Priority::Maintenance {
-            primary_priority = Priority::Complexity;
-            gaps.push(format!("Ambang p90 CCN tinggi ({:.1}) - potensi fungsi berbelit/spaghetti.", profiler.p90_ccn));
-        } else if profiler.p90_ccn <= 10.0 {
-            strengths.push(format!("Modularitas kode sehat (p90 CCN: {:.1} <= 10.0).", profiler.p90_ccn));
+        if profiler.has_ci {
+            strengths.push("Berkas konfigurasi CI ditemukan.".to_owned());
+        } else {
+            gaps.push("Berkas konfigurasi CI belum ditemukan dalam cakupan audit.".to_owned());
         }
 
-        // 3. Evaluasi CI & Stack
-        if !profiler.has_ci && primary_priority == Priority::Maintenance {
-            primary_priority = Priority::Ci;
-            gaps.push("Automasi CI/CD (.github/workflows) belum terkonfigurasi.".to_string());
-        } else if profiler.has_ci {
-            strengths.push("Automasi CI/CD aktif terkonfigurasi.".to_string());
+        if has_market_gaps {
+            gaps.push(format!(
+                "Bukti untuk {} sinyal teknologi dalam snapshot belum ditemukan di repositori.",
+                market.missing_market_skills.len()
+            ));
         }
 
-        if !market.missing_critical_skills.is_empty() && primary_priority == Priority::Maintenance {
-            primary_priority = Priority::Stack;
-            gaps.push(format!("Kebutuhan pasar industri belum terbukti di kode: {}.", market.missing_critical_skills.join(", ")));
-        }
-
-        let summary = format!(
-            "Analisis berbasis bukti fisik: {} kekuatan terkonfirmasi, {} area kesenjangan pasar teridentifikasi.",
-            strengths.len(),
-            gaps.len()
-        );
+        let (primary_priority, mission) = if has_findings {
+            (Priority::Security, "Tinjau temuan Sentry, rotasi credential yang terkonfirmasi terpapar, lalu pindai ulang.")
+        } else if !profiler.has_tests {
+            (Priority::Tests, "Tambahkan pengujian untuk satu fungsi inti dan verifikasi kasus normal serta batasnya.")
+        } else if has_complex_functions {
+            (Priority::Complexity, "Pilih satu fungsi berkompleksitas tinggi dan pecah tanggung jawabnya dengan perlindungan tes regresi.")
+        } else if !profiler.has_ci {
+            (
+                Priority::Ci,
+                "Otomatiskan suite pengujian proyek di CI dan verifikasi hasil satu run.",
+            )
+        } else if has_market_gaps {
+            (Priority::Stack, "Tinjau satu sinyal snapshot yang relevan dengan kebutuhan repositori dan catat keputusan evaluasinya.")
+        } else {
+            (Priority::Maintenance, "Dokumentasikan perintah pengujian proyek dan jadwalkan audit ulang dengan cakupan yang sama.")
+        };
 
         GapSynthesis {
             primary_priority,
             rule_based_strengths: strengths,
             rule_based_gaps: gaps,
-            summary_narrative: summary,
-            generation_mode: "deterministic-template".to_string(),
+            summary_narrative: mission.to_owned(),
+            generation_mode: "template".to_owned(),
         }
     }
 }

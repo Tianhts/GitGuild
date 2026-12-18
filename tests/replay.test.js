@@ -91,6 +91,22 @@ test('security findings and mission paths require a safe typed public contract',
   assert.doesNotThrow(() => normalizeEvent(event(1, { payload: { steps: [{ ...step, path_status: 'not_applicable', path: null }], license: null } })));
 });
 
+test('older Rust Sentry events retain findings_count when the canonical count is absent', () => {
+  const sentry = (payload) => event(1, {
+    schema_version: '2.0', agent_id: 'security_sentry', stage: 'SECURITY_SCAN', status: 'SUCCESS', payload,
+  });
+  const original = sentry({ findings_count: 2 });
+  const normalized = normalizeEvent(original);
+  assert.equal(normalized.payload.total_findings, 2);
+  assert.equal(original.payload.total_findings, undefined);
+  assert.deepEqual(normalizeEvent(normalized), normalized);
+  assert.equal(normalizeEvent(sentry({ findings_count: 2, total_findings: 0 })).payload.total_findings, 0);
+
+  for (const count of ['2', -1, 1.5]) {
+    assert.throws(() => normalizeEvent(sentry({ findings_count: count })), /payload\.findings_count/);
+  }
+});
+
 test('architect success requires a complete blueprint and accepts Python null manual paths', () => {
   const blueprint = {
     filename: 'MISSION_CHALLENGE.md', title: 'Perbaiki hygiene repo', priority: 'security',
