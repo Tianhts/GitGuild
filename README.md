@@ -6,7 +6,7 @@ Mulai dari [peta dokumentasi](docs/Alur.md), [runbook pengembangan](docs/INSTRUC
 
 ## Status migrasi Rust
 
-Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Folder `backend/` Python sudah dihapus. Gunakan **Impor replay** untuk memutar hasil CLI atau pilih salah satu dari tiga demo sintetis.
+Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Mulai audit lewat **Analisis repo**, buka hasil CLI lewat **Impor replay**, atau pilih salah satu dari tiga demo sintetis.
 
 | Fungsi | Rust saat ini |
 | --- | --- |
@@ -15,9 +15,9 @@ Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Folder `backe
 | Market Radar | Pencocokan bukti stack terhadap snapshot lokal bertanggal |
 | Gap Analyst | Satu prioritas dan misi berbasis aturan |
 | Mission Architect | Blueprint Markdown dengan langkah, path yang terverifikasi, dan kriteria selesai |
-| Keluaran | Sepuluh event v2, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam satu direktori run |
+| Keluaran CLI | Sepuluh event v2, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam satu direktori run |
 
-Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Pengambilan repo jarak jauh dan Gemini opsional masih direncanakan. Pakai CLI Cargo sebagai titik masuk audit Rust. `generate.py` merujuk pipeline Python lama.
+Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Audit dari browser lokal menerima URL GitHub publik dan arsip ZIP, lalu menjalankan CLI Rust. Gemini opsional masih direncanakan.
 
 ## Jalankan frontend
 
@@ -26,7 +26,9 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Buka alamat lokal yang dicetak Vite. Pada PowerShell yang membatasi skrip, gunakan `npm.cmd`.
+Buka alamat lokal yang dicetak Vite. Untuk audit, siapkan Cargo dari toolchain Rust, lalu klik **Analisis repo**. Masukkan URL HTTPS repo GitHub publik untuk mengambil snapshot branch default, atau pilih **Upload ZIP** hingga **25 MiB**. Konfirmasi izin, lalu klik **Mulai analisis**. Replay langsung dimuat di kantor 3D. [Langkah audit di browser](docs/INSTRUCT.md#audit-repo-dari-browser)
+
+Audit ini berjalan di server pengembangan lokal tanpa akun. Di hosting statis, tersedia demo dan impor berkas replay.
 
 - Demo publik dapat dibuka tanpa akun atau login; header/sidebar tidak menampilkan avatar pengguna.
 - Tiga demo dengan masing-masing 10 event tersedia: Python API (prioritas keamanan), TypeScript service (test), dan Go service (CI).
@@ -52,13 +54,13 @@ Pilih `events.jsonl` dari direktori run yang tercetak melalui **Impor replay**. 
 ## Alur dan kontrak audit lokal
 
 ```text
-Direktori lokal yang diizinkan
+Folder lokal, repo GitHub publik, atau ZIP yang diizinkan
   → Meja 1: NLOC/CCN + bukti test/CI/dependensi
   → Meja 2: Secret Sentry → temuan tersamarkan + hygiene + batas cakupan
   → Meja 3: Market Radar → pencocokan kata kunci pada snapshot lokal
   → Meja 4: Gap Analyst → prioritas dan misi berbasis aturan
   → Meja 5: Mission Architect → langkah + path + kriteria selesai
-  → events.jsonl + analysis_state.json + MISSION_CHALLENGE.md
+  → events.jsonl + state + blueprint
   → ReplayEngine → callback → UI dan Three.js
 ```
 

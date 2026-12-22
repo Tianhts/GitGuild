@@ -15,6 +15,18 @@ npm.cmd run dev
 
 Buka alamat yang dicetak Vite, biasanya `http://localhost:5173`. Pilih satu demo, jalankan replay, dan unduh blueprint setelah Architect selesai. Tiga demo di `public/demo/` merupakan fixture sintetis yang siap dipakai tanpa API key. Gunakan **Impor replay** untuk memeriksa output audit lokal.
 
+### Audit repo dari browser
+
+Pasang toolchain Rust agar Cargo tersedia, lalu jalankan `npm.cmd ci` dan `npm.cmd run dev` dari root repo. Buka alamat lokal yang dicetak Vite.
+
+1. Klik **Analisis repo**.
+2. Pilih **URL GitHub** dan masukkan URL HTTPS halaman utama repo publik, misalnya `https://github.com/owner/repo`. Audit mengambil snapshot branch default. Untuk arsip yang sudah ada, pilih **Upload ZIP** dan pilih berkas maksimal **25 MiB**. Di GitHub, unduh arsip dari **Code → Download ZIP**. [Panduan arsip GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
+3. Konfirmasi bahwa Anda memiliki izin untuk menganalisis repo, lalu klik **Mulai analisis**. Setelah selesai, GitGuild memuat replay dari kelima meja secara otomatis.
+
+Server pengembangan menerima permintaan audit dari browser lokal dan menjalankan CLI Rust untuk Anda. Audit berjalan tanpa akun atau API key. Mode URL membutuhkan koneksi ke GitHub. Berkas sementara dibersihkan setelah audit, dan hasil replay tampil di tab yang sedang digunakan. Unduh laporan atau blueprint dari UI untuk menyimpan hasilnya.
+
+Input arsip dibatasi 5.000 entri dan 32 MiB setelah dibuka. Pipeline Rust kemudian menerapkan batas inventaris audit. Versi hosting statis menyediakan demo dan **Impor replay**. Untuk menyimpan berkas `events.jsonl` dan state langsung di disk, gunakan CLI Rust.
+
 ### CLI Rust
 
 Dengan toolchain Rust, jalankan audit terhadap direktori lokal yang diizinkan. Pilih direktori keluaran di luar target audit dan di luar `public/`.
@@ -60,6 +72,8 @@ Gunakan fixture ilustratif untuk publikasi demo. Simpan audit nyata di direktori
 
 | Gejala | Pemeriksaan |
 | --- | --- |
+| Form audit meminta server pengembangan | Jalankan `npm.cmd run dev` dan akses alamat localhost yang dicetak Vite. Di hosting statis, putar demo atau pilih **Impor replay** |
+| GitHub atau ZIP gagal dibuka | Cek URL HTTPS repo publik dan koneksi, atau unduh kembali ZIP. Pastikan arsip sesuai batas ukuran yang ditampilkan |
 | Browser menolak berkas replay | Cek versi, pasangan `agent_id` dan `stage`, satu `run_id` dan `repo` per file, serta JSON yang valid di setiap baris |
 | Hanya dua meja memiliki data | Replay itu mungkin berasal dari CLI lama. Jalankan audit dengan CLI terbaru dan impor berkas dari direktori run yang dicetak |
 | Muncul panel fallback | WebGL gagal dibuat. Gunakan panel replay untuk memeriksa data, lalu ikuti panduan diagnostik browser di [Playwright](PLAYWRIGHT.md) |

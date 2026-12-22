@@ -25,7 +25,7 @@ let security = null;
 let mission = null;
 let currentRepo = '';
 let sourceFile = '';
-let importedReplay = null;
+const localReplays = new Map();
 let loading = false;
 let toastTimer;
 let quality = 'auto';
@@ -320,7 +320,8 @@ const replay = new ReplayEngine({
     const playing = state.status === 'playing';
     $('#play-pause').innerHTML = icon(playing ? 'pause' : 'play', 16);
     $('#play-pause').setAttribute('aria-label', playing ? 'Jeda replay' : 'Putar replay');
-    $('#start-demo').innerHTML = `${icon(playing ? 'pause' : 'play', 17)}<span>${playing ? 'Jeda replay' : state.status === 'complete' ? 'Putar lagi' : 'Jalankan demo'}</span>`;
+    const playLabel = $('#repo-select').value.startsWith('demo/') ? 'Jalankan demo' : 'Putar hasil';
+    $('#start-demo').innerHTML = `${icon(playing ? 'pause' : 'play', 17)}<span>${playing ? 'Jeda replay' : state.status === 'complete' ? 'Putar lagi' : playLabel}</span>`;
     const labels = { ready: 'Siap diputar', playing: 'Replay berjalan', paused: 'Replay dijeda', complete: 'Replay selesai', error: 'Gagal memuat', empty: 'Menyiapkan replay' };
     text('#scene-status', labels[state.status] || 'Siap diputar');
     $('.replay-indicator').classList.toggle('is-playing', playing);
@@ -365,6 +366,7 @@ function setQuality(value) {
   toast(`Kualitas render: ${{ auto: 'otomatis', high: 'HD', low: 'hemat daya' }[value]}`);
 }
 function sourceLabel(source, events) {
+  if (source === 'audit') return 'AUDIT LOKAL';
   const demo = source.startsWith('demo/') || events?.some(event =>
     event.demo === true || event.data_kind === 'illustrative' || event.repo?.startsWith('demo/'),
   );
@@ -377,17 +379,19 @@ async function loadSelected(autoPlay = true) {
   replay.pause();
   resetResults();
   const selectedSource = $('#repo-select').value;
-  sourceFile = selectedSource;
+  const local = localReplays.get(selectedSource);
+  sourceFile = local?.name || selectedSource;
   const languages = { 'demo/python-api.jsonl': 'Python', 'demo/typescript-service.jsonl': 'TypeScript', 'demo/go-service.jsonl': 'Go' };
   text('#repo-language', languages[sourceFile] || 'Repository');
   text('#source-label', sourceLabel(selectedSource));
   try {
-    const events = sourceFile === 'imported' && importedReplay
-      ? replay.load(importedReplay.events, { autoPlay })
-      : await replay.loadEvents(`${base}${sourceFile}`, { autoPlay });
-    if (sourceFile === 'imported' && importedReplay) sourceFile = importedReplay.name;
-    currentRepo = events?.[0]?.repo || '';
-    text('#source-label', sourceLabel(selectedSource, events));
+    const events = local
+      ? replay.load(local.events, { autoPlay })
+      : await replay.loadEvents(`${base}${selectedSource}`, { autoPlay });
+    if ($('#repo-select').value === selectedSource) {
+      currentRepo = events?.[0]?.repo || '';
+      text('#source-label', sourceLabel(selectedSource, events));
+    }
   } finally {
     loading = false;
     $('#repo-select').disabled = false;
@@ -469,6 +473,23 @@ $('#copy-mission').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(mission.markdown); toast('Blueprint berhasil disalin.'); }
   catch { downloadMission(); toast('Akses clipboard tidak tersedia. Blueprint diunduh sebagai file .md.'); }
 });
+function loadLocalReplay(source, events, name, { autoPlay = false } = {}) {
+  const select = $('#repo-select');
+  let option = select.querySelector(`option[value="${source}"]`);
+  if (!option) {
+    option = document.createElement('option');
+    option.value = source;
+    select.append(option);
+  }
+  localReplays.set(source, { events, name });
+  sourceFile = name;
+  currentRepo = events[0]?.repo || name;
+  option.textContent = currentRepo;
+  select.value = source;
+  text('#source-label', sourceLabel(source, events));
+  text('#repo-language', source === 'audit' ? 'Repository' : 'Impor');
+  replay.load(events, { autoPlay });
+}
 $('#import-trigger').addEventListener('click', () => { if (!loading) $('#import-file').click(); });
 $('#import-file').addEventListener('change', async (event) => {
   const file = event.target.files?.[0];
@@ -476,24 +497,126 @@ $('#import-file').addEventListener('change', async (event) => {
   try {
     if (file.size > 1024 * 1024) throw new Error('Batas ukuran replay adalah 1 MB.');
     const events = parseEventsJsonl(await file.text());
-    importedReplay = { events, name: file.name };
-    replay.load(events, { autoPlay: false });
-    sourceFile = file.name;
-    currentRepo = events[0]?.repo || file.name;
-    text('#source-label', sourceLabel('imported', events));
-    text('#repo-language', 'Import');
-    const select = $('#repo-select');
-    select.querySelector('option[value="imported"]')?.remove();
-    const option = document.createElement('option');
-    option.value = 'imported';
-    option.textContent = currentRepo;
-    select.append(option);
-    select.value = 'imported';
+    loadLocalReplay('imported', events, file.name);
     toast('Replay dimuat. Klik putar untuk mulai.');
   } catch (error) { toast(`Impor gagal: ${error.message}`); }
   event.target.value = '';
 });
+
+const auditEndpoint = `${base}api/audit`;
+const auditDialog = $('#audit-dialog');
+const auditForm = $('#audit-form');
+const auditStatus = $('#audit-status');
+const auditFields = $('#audit-fields');
+const auditRepository = $('#audit-repository');
+const auditZip = $('#audit-zip');
+const auditFallback = $('#audit-import-fallback');
+let auditRequest = null;
+let maxZipBytes = 0;
+
+function setAuditStatus(message, error = false) {
+  auditStatus.dataset.error = String(error);
+  auditStatus.hidden = !message;
+  auditStatus.textContent = message;
+}
+
+function setAuditSource() {
+  const zip = $('#audit-source-zip').checked;
+  $('#audit-github-field').hidden = zip;
+  $('#audit-zip-field').hidden = !zip;
+  auditRepository.disabled = zip;
+  auditZip.disabled = !zip;
+  auditRepository.required = !zip;
+  auditZip.required = zip;
+}
+
+$('#audit-trigger').addEventListener('click', async () => {
+  const request = new AbortController();
+  auditRequest = request;
+  auditForm.hidden = true;
+  auditFallback.hidden = true;
+  setAuditStatus('Memeriksa layanan audit lokal…');
+  auditDialog.showModal();
+  try {
+    const response = await fetch(auditEndpoint, { cache: 'no-store', signal: request.signal });
+    const availability = await response.json();
+    if (!response.ok || availability?.available !== true || !Number.isSafeInteger(availability.maxZipBytes) || availability.maxZipBytes <= 0) {
+      throw new Error('Layanan audit lokal tidak tersedia.');
+    }
+    if (request.signal.aborted) return;
+    maxZipBytes = availability.maxZipBytes;
+    text('#audit-zip-hint', `Dari GitHub, pilih Code → Download ZIP. Maksimal ${number(maxZipBytes / 1024 / 1024)} MiB.`);
+    auditForm.hidden = false;
+    setAuditSource();
+    setAuditStatus('');
+    ($('#audit-source-zip').checked ? auditZip : auditRepository).focus();
+  } catch {
+    if (request.signal.aborted) return;
+    setAuditStatus('Untuk menjalankan audit, buka GitGuild lewat npm.cmd run dev di komputer Anda. Anda juga bisa mengimpor events.jsonl.', true);
+    auditFallback.hidden = false;
+  } finally {
+    if (auditRequest === request) auditRequest = null;
+  }
+});
+
+for (const input of auditForm.querySelectorAll('input[name="audit-source"]')) {
+  input.addEventListener('change', setAuditSource);
+}
+
+auditDialog.addEventListener('close', () => {
+  if (auditDialog.open) return;
+  auditRequest?.abort();
+  auditRequest = null;
+  auditFields.disabled = false;
+  auditForm.removeAttribute('aria-busy');
+});
+
+auditFallback.addEventListener('click', () => {
+  auditDialog.close();
+  $('#import-trigger').click();
+});
+
+auditForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (auditRequest || !$('#audit-confirm').checked) return;
+  const zip = $('#audit-source-zip').checked;
+  const file = zip ? auditZip.files[0] : null;
+  if (zip && (!file || !file.name.toLowerCase().endsWith('.zip') || file.size === 0 || file.size > maxZipBytes)) {
+    setAuditStatus(`Pilih file ZIP dengan isi maksimal ${number(maxZipBytes / 1024 / 1024)} MiB.`, true);
+    return;
+  }
+  const request = new AbortController();
+  auditRequest = request;
+  auditFields.disabled = true;
+  auditForm.setAttribute('aria-busy', 'true');
+  setAuditStatus(zip ? 'Mengirim ZIP ke audit lokal…' : 'Mengunduh snapshot dari GitHub dan menganalisisnya…');
+  try {
+    const headers = { 'X-GitGuild-Audit': '1', 'Content-Type': zip ? 'application/zip' : 'application/json' };
+    const body = file || JSON.stringify({ repository: auditRepository.value.trim() });
+    const response = await fetch(auditEndpoint, { method: 'POST', headers, body, signal: request.signal });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || typeof result?.eventsJsonl !== 'string') {
+      throw new Error(typeof result?.error === 'string' ? result.error : 'Layanan audit tidak mengirim hasil replay.');
+    }
+    if (request.signal.aborted) return;
+    const events = parseEventsJsonl(result.eventsJsonl);
+    loadLocalReplay('audit', events, 'events.jsonl', { autoPlay: !reduceMotion });
+    auditForm.reset();
+    auditDialog.close();
+    toast(reduceMotion ? 'Audit selesai. Klik putar untuk melihat hasil.' : 'Audit selesai. Replay diputar.');
+  } catch (error) {
+    if (!request.signal.aborted) setAuditStatus(`Audit gagal. ${error.message}`, true);
+  } finally {
+    if (auditRequest === request) {
+      auditRequest = null;
+      auditFields.disabled = false;
+      auditForm.removeAttribute('aria-busy');
+    }
+  }
+});
+
 function dispose() {
+  auditRequest?.abort();
   replay.dispose();
   cancelAnimationFrame(animationId);
   clearTimeout(toastTimer);

@@ -146,6 +146,24 @@ main { padding-top: 30px; }
 .toast { font-size: 12px; }
 .workflow-list p, .tool-list p, .app-dialog > p { font-size: 12px; }
 .app-dialog { width: min(620px, calc(100vw - 32px)); }
+.audit-dialog { width: min(500px, calc(100vw - 32px)); }
+.audit-dialog .dialog-heading { align-items: center; margin-bottom: 8px; }
+.audit-dialog h2 { margin-top: 0; }
+.audit-dialog fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.audit-fields { display: grid; justify-items: start; gap: 16px; }
+#audit-form { margin-top: 18px; }
+.audit-sources { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.audit-sources label, .audit-confirm { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.audit-sources label { padding: 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.audit-sources label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.audit-dialog input[type='radio'], .audit-dialog input[type='checkbox'] { accent-color: var(--accent); margin: 0; }
+.audit-field { width: 100%; display: grid; gap: 7px; font-size: 13px; }
+.audit-field input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); }
+.audit-field input::file-selector-button { margin-right: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
+.audit-field small { color: var(--text-3); }
+.audit-dialog .audit-status { margin-top: 14px; }
+.audit-dialog .audit-status[data-error='true'] { color: var(--danger); }
+#audit-import-fallback { margin-top: 13px; }
 
 @media (max-width: 1250px) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
@@ -183,7 +201,7 @@ main { padding-top: 30px; }
   .page-heading .eyebrow { font-size: 8px; }
   .page-heading h1 { font-size: 29px; }
   .page-heading p { font-size: 12px; max-width: 420px; }
-  .heading-actions { width: 100%; flex-direction: row; padding-top: 0; }
+  .heading-actions { width: 100%; flex-direction: row; flex-wrap: wrap; padding-top: 0; }
   .heading-actions .button { flex: 1; padding: 10px; font-size: 10px; min-height: 37px; }
   .repo-bar { padding: 13px; flex-wrap: wrap; gap: 12px; }
   .repo-source { gap: 9px; width: 100%; }

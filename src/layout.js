@@ -24,7 +24,7 @@ export const layout = `
   <main>
     <section class="page-heading">
       <div><div class="eyebrow">YOUR IT TEAM. FROM EVIDENCE TO ACTION.</div><h1>DevRadar Office<span class="heading-dot">.</span></h1><p>Audit kode, tinjau keamanan, lalu bawa pulang rencana perbaikan.</p></div>
-      <div class="heading-actions"><button class="button secondary" id="export-report" disabled>${icon('download', 16)}<span>Unduh laporan</span></button><button class="button primary" id="start-demo">${icon('play', 17)}<span>Jalankan demo</span></button></div>
+      <div class="heading-actions"><button class="button secondary" id="export-report" disabled>${icon('download', 16)}<span>Unduh laporan</span></button><button class="button secondary" id="start-demo">${icon('play', 17)}<span>Jalankan demo</span></button><button class="button primary" id="audit-trigger" aria-haspopup="dialog">${icon('search', 16)}<span>Analisis repo</span></button></div>
     </section>
     <section class="repo-bar" aria-label="Pilih sumber replay">
       <div class="repo-source">${icon('github', 21)}<div><label for="repo-select">REPOSITORY</label><select id="repo-select" aria-label="Repository demo"><option value="demo/python-api.jsonl">demo / python-api</option><option value="demo/typescript-service.jsonl">demo / typescript-service</option><option value="demo/go-service.jsonl">demo / go-service</option><option value="events.jsonl">Hasil pipeline lokal</option></select></div><span class="branch-pill">${icon('branch', 12)}<span id="repo-language">Python</span></span></div>
