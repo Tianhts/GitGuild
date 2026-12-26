@@ -1,8 +1,10 @@
 use crate::market::detect_skills;
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StackEvidence {
@@ -192,16 +194,11 @@ impl CodeProfiler {
         let mut complexities = Vec::new();
         let mut active_function: Option<(usize, bool, usize)> = None;
 
-        let branch_keywords = [
-            "if ", "match ", "switch ", "case ", "for ", "while ", "catch ", "except ", "&&", "||",
-            " ? ",
-        ];
-
         for line in content.lines() {
             let trimmed = line.trim();
 
             if trimmed.is_empty()
-                || ["//", "#", "/*", "*"]
+                || ["//", "#", "*"]
                     .iter()
                     .any(|prefix| trimmed.starts_with(prefix))
             {
@@ -221,7 +218,7 @@ impl CodeProfiler {
                 if let Some((_, _, complexity)) = active_function.take() {
                     complexities.push(complexity);
                 }
-                let complexity = 1 + count_branches(declaration, &branch_keywords);
+                let complexity = 1 + count_branches(declaration);
                 if !python && declaration.contains('{') && declaration.ends_with('}') {
                     complexities.push(complexity);
                 } else {
@@ -236,7 +233,7 @@ impl CodeProfiler {
                     complexities.push(*complexity);
                     active_function = None;
                 } else {
-                    *complexity += count_branches(trimmed, &branch_keywords);
+                    *complexity += count_branches(trimmed);
                 }
             }
         }
@@ -272,11 +269,19 @@ impl CodeProfiler {
     }
 }
 
-fn count_branches(line: &str, keywords: &[&str]) -> usize {
-    keywords
-        .iter()
-        .map(|keyword| line.matches(keyword).count())
-        .sum()
+fn count_branches(line: &str) -> usize {
+    static TOKENS: OnceLock<Regex> = OnceLock::new();
+    let tokens = TOKENS.get_or_init(|| {
+        // Consume quoted text and inline comments before looking for branch tokens.
+        Regex::new(
+            r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|/\*.*?\*/|//.*|/\*.*|#.*|(?P<branch>\b(?:if|match|switch|case|for|while|catch|except)\b|&&|\|\|| \? )"#,
+        )
+        .expect("valid branch token regex")
+    });
+    tokens
+        .captures_iter(line)
+        .filter(|capture| capture.name("branch").is_some())
+        .count()
 }
 
 #[cfg(test)]
@@ -294,6 +299,19 @@ mod tests {
         let values = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
         let p90 = CodeProfiler::calculate_p90(values);
         assert!((p90 - 9.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn complexity_ignores_quoted_keywords_and_inline_comments() {
+        let code = r#"
+fn check() {
+    let label = "if for while &&";
+    let r#if_suffix = label;
+    if(true) { return; } // while && if false
+    /* for if */ if(false) { return; }
+}
+"#;
+        assert_eq!(CodeProfiler::analyze_complexity(code), vec![3]);
     }
 
     #[test]

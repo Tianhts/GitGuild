@@ -71,6 +71,7 @@ function resetResults() {
   text('#market-footnote', 'Persentase adalah kecocokan kata kunci, bukan ukuran seluruh pasar kerja.');
   text('#mission-text', 'Tim merangkum bukti repositori menjadi satu misi. Temuan credential mendapat prioritas pertama.');
   text('#mission-mode', 'RULES FIRST');
+  updateMissionAi();
   text('#mission-status', 'Menunggu analisis');
   $('#mission-findings').replaceChildren();
   $('#event-log').replaceChildren();
@@ -195,10 +196,25 @@ function applyMarket(payload) {
   }
   text('#agent-detail-market_hunter', `${payload.sample_size ?? 0} sampel · ${(payload.benchmark_skills || []).length} sinyal`);
 }
+function updateMissionAi(payload = {}) {
+  const explanation = payload.generation_mode === 'gemini' ? payload.ai_explanation?.trim() : '';
+  $('#mission-ai').hidden = !explanation;
+  text('#mission-ai-text', explanation || '');
+
+  const fallback = !explanation && Boolean(payload.fallback_reason);
+  $('#mission-ai-status').hidden = !fallback;
+  const fallbackMessage = payload.priority === 'security'
+    ? 'Ringkasan Gemini dilewati untuk prioritas keamanan. Ikuti misi dari aturan audit.'
+    : 'Ringkasan Gemini tidak tersedia. Hasil ini memakai aturan audit.';
+  text('#mission-ai-status', fallback ? fallbackMessage : '');
+  return Boolean(explanation);
+}
+
 function applyReport(payload) {
   report = payload;
   text('#mission-text', payload.actionable_mission || 'Tinjau bukti repositori untuk memilih langkah berikutnya.');
-  text('#mission-mode', { gemini: 'GEMINI', cache: 'CACHE', template: 'TEMPLATE' }[payload.generation_mode] || 'TEMPLATE');
+  const hasGeminiSummary = updateMissionAi(payload);
+  text('#mission-mode', hasGeminiSummary ? 'GEMINI' : payload.generation_mode === 'cache' ? 'CACHE' : 'TEMPLATE');
   text('#mission-status', 'Misi siap dikerjakan');
   const findings = $('#mission-findings');
   findings.replaceChildren();
@@ -509,6 +525,8 @@ const auditForm = $('#audit-form');
 const auditStatus = $('#audit-status');
 const auditFields = $('#audit-fields');
 const auditRepository = $('#audit-repository');
+const auditTarget = $('#audit-target');
+const auditUseAi = $('#audit-use-ai');
 const auditFallback = $('#audit-import-fallback');
 let auditRequest = null;
 
@@ -518,11 +536,15 @@ function setAuditStatus(message, error = false) {
   auditStatus.textContent = message;
 }
 
-$('#audit-trigger').addEventListener('click', async () => {
+$('#audit-entry').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (auditDialog.open) return;
   const request = new AbortController();
   auditRequest = request;
+  auditForm.reset();
   auditForm.hidden = true;
   auditFallback.hidden = true;
+  auditTarget.textContent = auditRepository.value.trim();
   setAuditStatus('Memeriksa layanan audit lokal…');
   auditDialog.showModal();
   try {
@@ -532,9 +554,14 @@ $('#audit-trigger').addEventListener('click', async () => {
       throw new Error('Layanan audit lokal tidak tersedia.');
     }
     if (request.signal.aborted) return;
+    const aiAvailable = availability.aiAvailable === true;
+    text('#audit-mode', aiAvailable ? 'Gemini tersedia' : 'Aturan audit');
+    $('#audit-ai-option').hidden = !aiAvailable;
+    $('#audit-ai-help').hidden = !aiAvailable;
+    auditUseAi.disabled = !aiAvailable;
     auditForm.hidden = false;
     setAuditStatus('');
-    auditRepository.focus();
+    $('#audit-confirm').focus();
   } catch {
     if (request.signal.aborted) return;
     setAuditStatus('Untuk menjalankan audit, buka GitGuild lewat npm.cmd run dev di komputer Anda. Anda juga bisa mengimpor events.jsonl.', true);
@@ -560,6 +587,8 @@ auditFallback.addEventListener('click', () => {
 auditForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (auditRequest || !$('#audit-confirm').checked) return;
+  const body = { repository: auditTarget.textContent };
+  if (!auditUseAi.disabled && auditUseAi.checked) body.useAi = true;
   const request = new AbortController();
   auditRequest = request;
   auditFields.disabled = true;
@@ -569,7 +598,7 @@ auditForm.addEventListener('submit', async (event) => {
     const response = await fetch(auditEndpoint, {
       method: 'POST',
       headers: { 'X-GitGuild-Audit': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ repository: auditRepository.value.trim() }),
+      body: JSON.stringify(body),
       signal: request.signal,
     });
     const result = await response.json().catch(() => null);

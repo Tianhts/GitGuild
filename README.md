@@ -17,7 +17,7 @@ Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Mulai audit l
 | Mission Architect | Blueprint Markdown dengan langkah, path yang terverifikasi, dan kriteria selesai |
 | Keluaran CLI | Sepuluh event v2, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam satu direktori run |
 
-Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Audit dari browser lokal mengambil snapshot repo GitHub publik dari URL, lalu menjalankan CLI Rust. Gemini opsional masih direncanakan.
+Market Radar membundel snapshot ilustratif `data/hn_jobs_snapshot.json` saat kompilasi. Audit dari browser lokal mengambil snapshot repo GitHub publik dan menjalankan CLI Rust. Gap Analyst dapat menambahkan ringkasan Gemini setelah pengguna mengaktifkannya di dialog audit. [Konfigurasi Gemini](docs/INSTRUCT.md#ringkasan-gemini-di-audit-browser)
 
 ## Jalankan frontend
 
@@ -26,7 +26,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Buka alamat lokal yang dicetak Vite. Untuk audit, siapkan Cargo dari toolchain Rust, lalu klik **Analisis repo**. Tempel URL HTTPS repo GitHub publik, konfirmasi izin, lalu klik **Mulai analisis**. Rust memeriksa snapshot branch default yang tersedia di GitHub. Replay langsung dimuat di kantor 3D. [Langkah audit di browser](docs/INSTRUCT.md#audit-repo-dari-browser)
+Buka alamat lokal yang dicetak Vite. Untuk audit, siapkan Cargo dari toolchain Rust. Tempel URL HTTPS repo GitHub publik di bagian atas kantor, klik **Analisis repo**, konfirmasi izin, lalu klik **Mulai analisis**. Rust memeriksa snapshot branch default yang tersedia di GitHub. Replay langsung dimuat di kantor 3D. [Langkah audit di browser](docs/INSTRUCT.md#audit-repo-dari-browser)
 
 Audit ini berjalan di server pengembangan lokal tanpa akun. Di hosting statis, tersedia demo dan impor berkas replay.
 
@@ -49,7 +49,7 @@ Frontend memakai `src/main.js`. `base.css` menyimpan layout dasar, `style.css` m
 cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-src --output-dir .qa/runs
 ```
 
-Pilih `events.jsonl` dari direktori run yang tercetak melalui **Impor replay**. Direktori itu juga berisi state JSON dan blueprint Markdown. Jalur CLI lokal berjalan tanpa `.env`. Lihat opsi snapshot di [runbook](docs/INSTRUCT.md#cli-rust) dan rencana konfigurasi Gemini di [rancangan `.env`](docs/RUST_BACKEND.md#rancangan-env).
+Pilih `events.jsonl` dari direktori run yang tercetak melalui **Impor replay**. Direktori itu juga berisi state JSON dan blueprint Markdown. Jalur CLI lokal memakai aturan. Opsi snapshot ada di runbook. [CLI Rust](docs/INSTRUCT.md#cli-rust)
 
 ## Alur dan kontrak audit lokal
 
@@ -148,7 +148,7 @@ Jumlah sampel harus sesuai jumlah entri. Setiap entri `curated` wajib memiliki U
 | Pengukuran di laptop/perangkat target | Perlu untuk menetapkan target FPS/RAM yang dapat dipertanggungjawabkan |
 | Blender + GLB/glTF | Opsional untuk furnitur/karakter yang lebih realistis; scene saat ini dibuat dari geometri lokal |
 | [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) | Opsional; aset 3D berlisensi CC0, belum digunakan oleh scene ini |
-| Gemini HTTP + akun AI Studio | Integrasi opsional yang direncanakan setelah pipeline deterministik tersedia |
+| Gemini HTTP + akun AI Studio | Ringkasan Gap Analyst opsional dari server pengembangan lokal |
 | Gitleaks / pemindai history yang teruji | Opsional untuk memeriksa riwayat; belum dijalankan Sentry MVP |
 | Redis, database, WebSocket, VPS | Belum diperlukan untuk replay statis MVP |
 | Akses repo privat/API metadata GitHub | Fitur berikutnya jika dibutuhkan; jangan menaruh token di browser |

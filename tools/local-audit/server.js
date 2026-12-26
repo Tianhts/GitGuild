@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addAbortSignal, Readable } from 'node:stream';
 import { promisify } from 'node:util';
+import { loadEnv } from 'vite';
 import { ArchiveError, unpackZip } from './archive.js';
+import { explainAudit, geminiAvailable } from './gemini.js';
 import { githubArchive, githubRepository } from './github.js';
 
 const runFile = promisify(execFile);
@@ -49,12 +51,13 @@ async function getSource(request, signal) {
   if (type !== 'application/json') throw new AuditError(415, 'Masukkan URL repo GitHub publik.');
 
   const input = await readLimited(request, MAX_REQUEST_BYTES, 'URL repo terlalu panjang.', signal);
-  let repo;
+  let params;
   try {
-    repo = githubRepository(JSON.parse(input.toString('utf8'))?.repository);
+    params = JSON.parse(input.toString('utf8'));
   } catch {
     throw new AuditError(400, 'Masukkan URL GitHub yang valid.');
   }
+  const repo = githubRepository(params?.repository);
   if (!repo) throw new AuditError(400, 'Gunakan URL seperti https://github.com/pemilik/repo.');
 
   const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
@@ -76,7 +79,11 @@ async function getSource(request, signal) {
   }
   const body = Readable.fromWeb(response.body);
   try {
-    return { bytes: await readLimited(body, MAX_ZIP_BYTES, archiveLimitMessage, downloadSignal), repo };
+    return {
+      bytes: await readLimited(body, MAX_ZIP_BYTES, archiveLimitMessage, downloadSignal),
+      repo,
+      useAi: params?.useAi === true,
+    };
   } catch (error) {
     body.destroy();
     if (error instanceof AuditError) throw error;
@@ -84,11 +91,11 @@ async function getSource(request, signal) {
   }
 }
 
-async function rustExecutable(workspace, signal) {
+async function rustExecutable(workspace, signal, env) {
   try {
     const { stdout } = await runFile('cargo', [
       'build', '--quiet', '--locked', '-p', 'gitguild-cli', '--message-format=json',
-    ], { cwd: workspace, signal, windowsHide: true });
+    ], { cwd: workspace, signal, env, windowsHide: true });
     const binary = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line)).find(item =>
       item.reason === 'compiler-artifact' && item.target?.name === 'gitguild-cli' && item.executable,
     )?.executable;
@@ -100,8 +107,8 @@ async function rustExecutable(workspace, signal) {
   throw new AuditError(503, 'CLI Rust gagal dibangun. Periksa cargo build --locked -p gitguild-cli.');
 }
 
-async function auditRequest(workspace, request, signal) {
-  const { bytes, repo } = await getSource(request, signal);
+async function auditRequest({ workspace, gemini, rustEnv }, request, signal) {
+  const { bytes, repo, useAi } = await getSource(request, signal);
   const scratch = await mkdtemp(join(tmpdir(), 'gitguild-audit-'));
   try {
     const zip = join(scratch, 'snapshot.zip');
@@ -113,20 +120,23 @@ async function auditRequest(workspace, request, signal) {
       if (error instanceof ArchiveError) throw new AuditError(422, error.message);
       throw error;
     }
-    const binary = await rustExecutable(workspace, signal);
+    const binary = await rustExecutable(workspace, signal, rustEnv);
     const output = join(scratch, 'runs');
+    let eventsJsonl;
     try {
       await runFile(binary, ['audit', '--path', target, '--repo-id', repo, '--output-dir', output], {
-        cwd: workspace, signal, windowsHide: true,
+        cwd: workspace, signal, env: rustEnv, windowsHide: true,
       });
       const [run] = await readdir(output);
       const replay = join(output, run, 'events.jsonl');
       if ((await stat(replay)).size > MAX_REPLAY_BYTES) throw new Error('Replay too large');
-      return { eventsJsonl: await readFile(replay, 'utf8') };
+      eventsJsonl = await readFile(replay, 'utf8');
     } catch (error) {
       if (signal.aborted) throw error;
       throw new AuditError(422, 'Audit Rust gagal memproses repo ini. Coba arsip dengan cakupan lebih kecil.');
     }
+    if (useAi) eventsJsonl = await explainAudit(eventsJsonl, { ...gemini, signal });
+    return { eventsJsonl };
   } finally {
     await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -137,10 +147,15 @@ export function localAudit() {
   return {
     name: 'gitguild-local-audit',
     configureServer(server) {
+      const { root: workspace, mode, envDir } = server.config;
+      const env = loadEnv(mode, envDir || workspace, 'GEMINI_');
+      const gemini = { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
+      const aiAvailable = geminiAvailable(gemini);
+      const rustEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GEMINI_/i.test(name)));
       server.middlewares.use(async (request, response, next) => {
         if (request.url?.split('?', 1)[0] !== '/api/audit') return next();
         if (!localRequest(request)) return send(response, 403, { error: 'Audit hanya tersedia dari browser lokal.' });
-        if (request.method === 'GET') return send(response, 200, { available: true });
+        if (request.method === 'GET') return send(response, 200, { available: true, aiAvailable });
         if (request.method !== 'POST' || request.headers['x-gitguild-audit'] !== '1') {
           return send(response, 405, { error: 'Mulai audit melalui formulir GitGuild.' });
         }
@@ -152,7 +167,7 @@ export function localAudit() {
         response.once('close', () => { if (!response.writableEnded) canceled.abort(); });
         const signal = AbortSignal.any([timeout, canceled.signal]);
         try {
-          const result = await auditRequest(server.config.root, request, signal);
+          const result = await auditRequest({ workspace, gemini, rustEnv }, request, signal);
           send(response, 200, result);
         } catch (error) {
           if (timeout.aborted) send(response, 504, { error: 'Audit melewati batas waktu. Coba repo yang lebih kecil.' });

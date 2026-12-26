@@ -86,14 +86,20 @@ impl Inventory {
         self.has_ci |= path == ".gitlab-ci.yml"
             || path.starts_with(".github/workflows/")
                 && (path.ends_with(".yml") || path.ends_with(".yaml"));
-        let filename = path.rsplit('/').next().unwrap_or_default();
-        self.has_tests |= path
-            .split('/')
-            .any(|part| matches!(part, "tests" | "test" | "spec" | "specs"))
-            || filename.contains(".test.")
-            || filename.contains(".spec.")
-            || filename.ends_with("_test.go")
-            || filename.starts_with("test_") && filename.ends_with(".py");
+        let mut components = path.rsplit('/');
+        let filename = components.next().unwrap_or_default();
+        let is_source = filename.rsplit_once('.').is_some_and(|(_, extension)| {
+            matches!(
+                extension,
+                "rs" | "py" | "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts" | "go"
+            )
+        });
+        self.has_tests |= is_source
+            && (components.any(|part| matches!(part, "tests" | "test" | "spec" | "specs"))
+                || filename.contains(".test.")
+                || filename.contains(".spec.")
+                || filename.ends_with("_test.go")
+                || filename.starts_with("test_") && filename.ends_with(".py"));
     }
 }
 
@@ -131,4 +137,29 @@ fn is_reparse_point(metadata: &Metadata) -> bool {
 #[cfg(not(windows))]
 fn is_reparse_point(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Inventory;
+
+    #[test]
+    fn conventional_test_paths_need_a_source_file() {
+        let mut inventory = Inventory::default();
+        for path in [
+            "tests/README.md",
+            "tests/fixtures/input.json",
+            "docs/example.spec.txt",
+        ] {
+            inventory.record_evidence(path);
+        }
+        assert!(!inventory.has_tests);
+
+        inventory.record_evidence("tests/import.rs");
+        assert!(inventory.has_tests);
+
+        let mut inventory = Inventory::default();
+        inventory.record_evidence("src/replay.test.js");
+        assert!(inventory.has_tests);
+    }
 }

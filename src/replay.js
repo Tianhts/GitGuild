@@ -16,7 +16,7 @@ function validatePayload(payload, index, { agent, status, legacy } = {}) {
   for (const field of stringLists) {
     if (payload[field] != null && (!Array.isArray(payload[field]) || payload[field].some(value => typeof value !== 'string'))) invalid(field);
   }
-  for (const field of ['repo_name', 'primary_language', 'snapshot_date', 'snapshot_kind', 'source', 'generation_mode', 'actionable_mission', 'scan_scope', 'license', 'filename', 'title', 'markdown', 'priority']) {
+  for (const field of ['repo_name', 'primary_language', 'snapshot_date', 'snapshot_kind', 'source', 'generation_mode', 'actionable_mission', 'ai_explanation', 'fallback_reason', 'scan_scope', 'license', 'filename', 'title', 'markdown', 'priority']) {
     if (payload[field] != null && typeof payload[field] !== 'string') invalid(field);
   }
   for (const field of ['has_tests', 'has_ci', 'is_illustrative', 'has_gitignore', 'history_scanned', 'tracked_files_only', 'scanned', 'gitignore_effectiveness_verified', 'license_verified', 'findings_truncated']) {

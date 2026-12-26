@@ -19,13 +19,18 @@ Buka alamat yang dicetak Vite, biasanya `http://localhost:5173`. Pilih satu demo
 
 Pasang toolchain Rust agar Cargo tersedia, lalu jalankan `npm.cmd ci` dan `npm.cmd run dev` dari root repo. Buka alamat lokal yang dicetak Vite.
 
-1. Klik **Analisis repo**.
-2. Tempel URL HTTPS halaman utama repo publik, misalnya `https://github.com/owner/repo`.
-3. Konfirmasi bahwa Anda memiliki izin untuk menganalisis repo, lalu klik **Mulai analisis**. Setelah selesai, GitGuild memuat replay dari kelima meja secara otomatis.
+1. Tempel URL HTTPS halaman utama repo publik di kolom **URL repo GitHub publik** di bagian atas kantor, misalnya `https://github.com/owner/repo`.
+2. Klik **Analisis repo**, konfirmasi izin, lalu klik **Mulai analisis**. Setelah selesai, GitGuild memuat replay dari kelima meja secara otomatis.
 
-Server pengembangan mengunduh snapshot branch default yang tersedia di GitHub, lalu menjalankan CLI Rust. Isi audit mengikuti commit yang telah dipublikasikan di branch tersebut. Audit berjalan tanpa akun atau API key. Berkas sementara dibersihkan setelah audit. Unduh laporan atau blueprint dari tab hasil untuk menyimpannya. [Panduan arsip GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
+Server pengembangan mengunduh snapshot branch default yang tersedia di GitHub, lalu menjalankan CLI Rust. Isi audit mengikuti commit yang telah dipublikasikan di branch tersebut. Audit berbasis aturan berjalan tanpa akun atau API key. Berkas sementara dibersihkan setelah audit. Unduh laporan atau blueprint dari tab hasil untuk menyimpannya. [Panduan arsip GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
 
 Unduhan arsip dibatasi 25 MiB, serta 5.000 entri dan 32 MiB setelah dibuka. Pipeline Rust kemudian menerapkan batas inventaris audit. Versi hosting statis menyediakan demo dan **Impor replay**. Untuk menyimpan berkas `events.jsonl` dan state langsung di disk, gunakan CLI Rust.
+
+### Ringkasan Gemini di audit browser
+
+Salin `.env.example` ke `.env.local` di root GitGuild jika file tersebut belum ada. Isi `GEMINI_API_KEY` dengan key Anda dan `GEMINI_MODEL` dengan ID model yang tersedia di proyek AI Studio. Mulai ulang `npm.cmd run dev`, lalu centang **Ringkasan Gemini** di dialog audit. Gunakan konfigurasi server dengan nama variabel sesuai contoh agar credential tetap di server lokal. [Konfigurasi Gemini](https://ai.google.dev/gemini-api/docs/api-key)
+
+Gemini menerima metrik agregat dan prioritas yang sudah dipilih Rust. Ringkasannya muncul di Gap Analyst ketika respons valid. Audit dengan temuan credential atau cakupan kosong tetap memakai aturan lokal. Galat jaringan atau kuota juga mengembalikan hasil aturan dan blueprint. [Kontrak replay](DATA_CONTRACT.md)
 
 ### CLI Rust
 

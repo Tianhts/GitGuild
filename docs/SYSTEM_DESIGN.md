@@ -7,7 +7,7 @@ GitGuild Office membantu pemilik repo melihat bukti audit statis dan mendapatkan
 Bagian ini menggambarkan sasaran sistem. Status setiap komponen ada di bagian implementasi.
 
 - Satu run menganalisis direktori lokal atau repo publik GitHub yang diizinkan pemiliknya. Pipeline membaca berkas dan metadata Git. Direktori keluaran berada di luar target audit.
-- Backend menghasilkan replay JSONL, state analisis, dan blueprint Markdown. Logika audit dan prioritas berjalan secara deterministik. Gemini dapat merumuskan satu misi dari metrik agregat setelah prioritas dipilih.
+- Backend menghasilkan replay JSONL, state analisis, dan blueprint Markdown. Logika audit dan prioritas berjalan secara deterministik. Audit browser lokal dapat menambahkan ringkasan Gemini dari metrik agregat dan prioritas yang sudah dipilih.
 - Situs publik menyajikan tiga run sintetis. Pengunjung juga dapat membuka replay sendiri dari browser. UI menyediakan play, pause, seek, pergantian demo, fokus kamera, hasil audit, dan unduhan blueprint. Saat WebGL tidak tersedia, panel dan replay tetap berfungsi.
 - Akun, audit melalui API publik, penyimpanan histori di database, pemindaian riwayat Git, dan perubahan otomatis ke repo target berada di luar ruang lingkup MVP. Saat ini blueprint adalah panduan untuk developer.
 
@@ -45,6 +45,6 @@ Keberadaan konfigurasi test atau CI adalah bukti struktur repo. Kelulusan hanya 
 | `data/hn_jobs_snapshot.json` | Snapshot bawaan Market Radar dengan delapan deskripsi sintetis bertanggal 2026-11-28 |
 | `src/` dan `public/demo/` | UI replay v1 dan v2, kantor 3D, dan tiga fixture sintetis lengkap |
 
-Pipeline Rust memakai satu inventaris berbatas untuk direktori lokal. Market Radar menghitung kecocokan snapshot, Gap Analyst memilih prioritas berbasis aturan, dan Mission Architect menyusun blueprint. Browser memutar hasil melalui berkas JSONL. Pengambilan repo GitHub langsung, inventaris dari index Git, serta Gemini opsional masih direncanakan.
+Pipeline Rust memakai satu inventaris berbatas untuk direktori lokal. Market Radar menghitung kecocokan snapshot, Gap Analyst memilih prioritas berbasis aturan, dan Mission Architect menyusun blueprint. Server pengembangan bisa mengunduh snapshot repo GitHub publik, menjalankan Rust, lalu mengirim replay ke browser. Jika diminta pengguna, server menambahkan ringkasan Gemini. Inventaris dari index Git masih direncanakan.
 
 Baca [panduan backend Rust](RUST_BACKEND.md), [kontrak event](DATA_CONTRACT.md), [runbook pengembangan](INSTRUCT.md), dan [batas reliabilitas](RELIABILITY.md) saat mengubah lapisan ini.

@@ -121,11 +121,18 @@ test('impor v1 memetakan meja lama dan impor rusak mempertahankan hasil', async 
   await expect(page.locator('#metric-nloc')).toHaveText('120');
 });
 
-test('audit dimulai dari URL GitHub publik tanpa pemilih file', async ({ page }) => {
+test('URL repo terlihat dan ringkasan Gemini hanya diminta setelah dipilih', async ({ page }) => {
   const repo = 'Tianhts/GitGuild';
   const repository = `https://github.com/${repo}`;
-  const eventsJsonl = demoEvents.map(({ demo, data_kind, payload, ...event }) => {
+  const aiExplanation = 'Fokus awal pada bukti pengujian untuk alur inti yang paling sering digunakan.';
+  const fixture = (await readFile(new URL('../../public/demo/typescript-service.jsonl', import.meta.url), 'utf8'))
+    .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+  const eventsJsonl = fixture.map(({ demo, data_kind, payload, ...event }) => {
     const { demo: payloadDemo, ...localPayload } = payload;
+    if (event.agent_id === 'gap_analyst' && event.status === 'SUCCESS') {
+      localPayload.generation_mode = 'gemini';
+      localPayload.ai_explanation = aiExplanation;
+    }
     return JSON.stringify({ ...event, repo, run_id: 'github-audit-fixture', payload: localPayload });
   }).join('\n');
   const submissions = [];
@@ -133,7 +140,7 @@ test('audit dimulai dari URL GitHub publik tanpa pemilih file', async ({ page })
   await page.route('**/api/audit', async (route) => {
     const request = route.request();
     if (request.method() === 'GET') {
-      await route.fulfill({ json: { available: true } });
+      await route.fulfill({ json: { available: true, aiAvailable: true } });
       return;
     }
     submissions.push({ method: request.method(), body: request.postDataJSON() });
@@ -141,26 +148,34 @@ test('audit dimulai dari URL GitHub publik tanpa pemilih file', async ({ page })
   });
 
   await openOffice(page);
+  const url = page.locator('#audit-repository');
+  await expect(url).toBeVisible();
+  await url.fill(repository);
   await page.getByRole('button', { name: 'Analisis repo', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Analisis repo', exact: true });
   await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
-  await dialog.locator('#audit-repository').fill(repository);
-  const permission = dialog.getByRole('checkbox');
+  await expect(dialog.locator('#audit-target')).toContainText(repository);
+  const permission = dialog.locator('#audit-confirm');
+  const ai = dialog.locator('#audit-use-ai');
   const submit = dialog.getByRole('button', { name: 'Mulai analisis', exact: true });
   await expect(permission).not.toBeChecked();
+  await expect(ai).not.toBeChecked();
   await expect(permission).toHaveAttribute('required', '');
   await submit.click();
   expect(submissions).toEqual([]);
 
   await permission.check();
+  await ai.check();
   await submit.click();
   await expect(page.locator('#repo-select')).toHaveValue('audit');
   await expect(page.locator('#repo-select option:checked')).toHaveText(repo);
   await expect(dialog).toBeHidden();
-  expect(submissions).toEqual([{ method: 'POST', body: { repository } }]);
-  await finishReplay(page, demoEvents.length);
+  expect(submissions).toEqual([{ method: 'POST', body: { repository, useAi: true } }]);
+  await finishReplay(page, fixture.length);
   await expect(page.getByText('AUDIT LOKAL', { exact: true })).toBeVisible();
-  const { filename, markdown } = evidence.mission_architect;
+  await expect(page.locator('#mission-mode')).toHaveText('GEMINI');
+  await expect(page.getByText(aiExplanation, { exact: true })).toBeVisible();
+  const { filename, markdown } = fixture.find(event => event.agent_id === 'mission_architect' && event.status === 'SUCCESS').payload;
   expect(await readDownload(page, 'Unduh .md', filename)).toBe(markdown);
 });
 
