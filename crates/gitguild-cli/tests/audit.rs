@@ -114,7 +114,90 @@ fn local_audit_publishes_complete_v2_runs_with_redacted_evidence() {
         assert_eq!(events[3]["payload"]["findings"][0]["masked"], "[REDACTED]");
         assert_eq!(events[5]["payload"]["sample_size"], 8);
         assert_eq!(events[7]["payload"]["priority"], "security");
+        assert_eq!(state["synthesis"], events[7]["payload"]);
         assert_eq!(events[9]["payload"]["markdown"], markdown);
         assert_eq!(state["mission"], events[9]["payload"]);
+    }
+}
+
+#[test]
+fn audit_accepts_global_ai_flags_and_keeps_fallback_artifacts_consistent() {
+    let fixture = Fixture::new();
+    let source = fixture.0.join("source");
+    let missing_env = fixture.0.join("missing.env");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("main.rs"), "fn main() {}\n").unwrap();
+    let mut deterministic_results = Vec::new();
+
+    for (flags_before_audit, offline) in
+        [(true, true), (false, true), (true, false), (false, false)]
+    {
+        let output = fixture
+            .0
+            .join(format!("runs-{flags_before_audit}-{offline}"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_gitguild-cli"));
+        command
+            .env_remove("GEMINI_API_KEY")
+            .env_remove("GEMINI_MODEL");
+        if !flags_before_audit {
+            command.arg("audit");
+        }
+        command.arg("--env-file").arg(&missing_env);
+        if offline {
+            command.arg("--offline");
+        }
+        if flags_before_audit {
+            command.arg("audit");
+        }
+        let run = command
+            .args(["--repo-id", "fixture/office", "--path"])
+            .arg(&source)
+            .arg("--output-dir")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+
+        let run_dir = fs::read_dir(output)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let replay = fs::read_to_string(run_dir.join("events.jsonl")).unwrap();
+        let state: Value =
+            serde_json::from_str(&fs::read_to_string(run_dir.join("analysis_state.json")).unwrap())
+                .unwrap();
+        let markdown = fs::read_to_string(run_dir.join("MISSION_CHALLENGE.md")).unwrap();
+        let gap = replay
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .find(|event| event["agent_id"] == "gap_analyst" && event["status"] == "SUCCESS")
+            .unwrap();
+        let mut synthesis = gap["payload"].as_object().unwrap().clone();
+        assert_eq!(gap["payload"], state["synthesis"]);
+        assert_eq!(synthesis["priority"], "tests");
+        assert_eq!(synthesis["generation_mode"], "template");
+        assert!(!synthesis.contains_key("ai_explanation"));
+        let fallback = synthesis.remove("fallback_reason");
+        if offline {
+            assert!(fallback.is_none());
+        } else {
+            assert!(fallback
+                .as_ref()
+                .and_then(Value::as_str)
+                .is_some_and(|reason| !reason.is_empty()));
+        }
+        assert_eq!(state["mission"]["markdown"], markdown);
+        let blueprint = markdown.replace(state["run_id"].as_str().unwrap(), "<run-id>");
+        deterministic_results.push((synthesis, blueprint));
+    }
+
+    for result in &deterministic_results[1..] {
+        assert_eq!(result, &deterministic_results[0]);
     }
 }

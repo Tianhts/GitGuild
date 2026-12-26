@@ -1,3 +1,4 @@
+mod gemini;
 mod publish;
 mod repository;
 
@@ -16,6 +17,19 @@ const MAX_SNAPSHOT_BYTES: u64 = 1024 * 1024;
 #[derive(Parser)]
 #[command(name = "gitguild", about = "Audit statis dan replay GitGuild")]
 struct Cli {
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        help = "File konfigurasi Gemini untuk audit"
+    )]
+    env_file: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Jalankan audit berbasis aturan lokal tanpa Gemini"
+    )]
+    offline: bool,
     #[command(subcommand)]
     command: Commands,
 }
@@ -47,7 +61,7 @@ enum Commands {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Audit gagal. {error}");
@@ -56,7 +70,13 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: Commands) -> Result<(), String> {
+fn run(
+    Cli {
+        command,
+        env_file,
+        offline,
+    }: Cli,
+) -> Result<(), String> {
     match command {
         Commands::ScanSecurity { path } => {
             let root = audit_root(&path)?;
@@ -116,11 +136,18 @@ fn run(command: Commands) -> Result<(), String> {
                 has_license: inventory.has_license,
                 skipped_files: inventory.skipped_files,
             };
-            let result = pipeline.execute(&context);
+            let mut result = pipeline.execute(&context);
+            let gemini_status = env_file
+                .as_deref()
+                .filter(|_| !offline)
+                .map(|path| gemini::enrich(&mut result, path));
             publish::write_run(&destination, &context, &result)
                 .map_err(|error| format!("Gagal menyimpan artefak. {error}"))?;
 
             println!("Audit selesai. {} event dari 5 meja.", result.events.len());
+            if let Some(status) = gemini_status {
+                println!("{status}");
+            }
             if inventory.files.is_empty() {
                 println!("Tidak ada file yang terbaca. Replay merekam cakupan audit kosong.");
             }

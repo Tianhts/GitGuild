@@ -1,5 +1,6 @@
 use gitguild_core::mission::MISSION_FILENAME;
 use gitguild_core::pipeline::{AuditContext, PipelineExecutionResult};
+use gitguild_core::schema::{AgentId, Status};
 use serde_json::json;
 use std::fs;
 use std::io::{self, Write};
@@ -53,11 +54,7 @@ fn resolve(path: &Path) -> io::Result<PathBuf> {
     Ok(resolved)
 }
 
-pub fn write_run(
-    destination: &Path,
-    ctx: &AuditContext<'_>,
-    result: &PipelineExecutionResult,
-) -> io::Result<()> {
+pub fn replay_bytes(result: &PipelineExecutionResult) -> io::Result<Vec<u8>> {
     let mut replay = Vec::new();
     for event in &result.events {
         serde_json::to_writer(&mut replay, event)?;
@@ -69,6 +66,15 @@ pub fn write_run(
             "Ukuran replay melebihi batas impor browser 1 MiB",
         ));
     }
+    Ok(replay)
+}
+
+pub fn write_run(
+    destination: &Path,
+    ctx: &AuditContext<'_>,
+    result: &PipelineExecutionResult,
+) -> io::Result<()> {
+    let replay = replay_bytes(result)?;
 
     fs::create_dir_all(destination)?;
     let staging = destination.join(format!(".{}-tmp", ctx.run_id));
@@ -76,6 +82,12 @@ pub fn write_run(
     fs::create_dir(&staging)?;
 
     let write_artifacts = || -> io::Result<()> {
+        let synthesis = result
+            .events
+            .iter()
+            .find(|event| event.agent_id == AgentId::GapAnalyst && event.status == Status::Success)
+            .map(|event| event.payload.clone())
+            .unwrap_or_else(|| json!(result.synthesis));
         let state = json!({
             "schema_version": "2.0",
             "run_id": ctx.run_id,
@@ -84,7 +96,7 @@ pub fn write_run(
             "stack": result.profiler_metrics.stack.detected_frameworks,
             "security": result.sentry_report,
             "market": result.market_report,
-            "synthesis": result.synthesis,
+            "synthesis": synthesis,
             "mission": result.mission,
         });
         fs::write(staging.join("events.jsonl"), &replay)?;

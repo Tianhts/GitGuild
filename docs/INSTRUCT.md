@@ -42,6 +42,16 @@ cargo run --locked -p gitguild-cli -- audit --path src --repo-id local/gitguild-
 
 CLI mencetak path ke `.qa/runs/<run_id>/events.jsonl`. Impor berkas itu lewat **Impor replay** untuk melihat sepuluh event dari lima meja. `analysis_state.json` dan `MISSION_CHALLENGE.md` berada dalam direktori run yang sama. Tanpa `--output-dir`, CLI memakai subdirektori `GitGuild` di folder sementara sistem. Audit lokal berjalan tanpa `.env` dan memakai aturan deterministik untuk misi. [Panduan backend Rust](RUST_BACKEND.md)
 
+#### Ringkasan Gemini dari CLI
+
+Isi `GEMINI_API_KEY` dan `GEMINI_MODEL` di `.env.local`, lalu sertakan `--env-file`. Jalankan dari checkout GitGuild dengan Node.js 22.12 atau lebih baru. Adapter Gemini dipakai bersama oleh CLI dan server pengembangan. Variabel proses, jika ada, didahulukan dari nilai dalam file.
+
+```powershell
+cargo run --locked -p gitguild-cli -- audit --path crates/gitguild-cli/src --env-file .env.local --output-dir .qa/runs
+```
+
+`--env-file .env.local` juga dapat ditulis sebelum `audit`. Gunakan `--offline` untuk menjalankan aturan lokal ketika opsi konfigurasi diberikan. Saat ada temuan Sentry atau bukti belum cukup, CLI tetap memakai aturan. Cek `generation_mode` pada `synthesis` di `analysis_state.json`. Nilai `gemini` menandakan ada `ai_explanation` yang sudah divalidasi. Saat permintaan gagal, nilai tetap `template` dan `fallback_reason` menjelaskan penyebabnya. Data yang sama tersedia di event Gap Analyst.
+
 ## Tes sebelum review
 
 Pilih cakupan sesuai perubahan. Kode replay, UI, dan konfigurasi frontend diperiksa dengan perintah berikut.
