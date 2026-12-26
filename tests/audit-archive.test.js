@@ -34,7 +34,7 @@ test('a non-ZIP upload receives a safe archive error', async () => {
     await writeFile(archive, 'This is not a ZIP file.');
     await assert.rejects(unpackZip(archive, join(workspace, 'files')), {
       name: 'Error',
-      message: 'ZIP tidak dapat dibaca. Pilih arsip ZIP GitHub yang valid.',
+      message: 'Arsip sumber GitHub tidak dapat dibaca.',
     });
   } finally {
     await rm(workspace, { recursive: true, force: true });

@@ -84,7 +84,7 @@ async function prepareEntry(root, { directory, parts }, paths) {
   return location;
 }
 
-export async function unpackZip(archivePath, targetDir, { unwrapRoot = false, signal } = {}) {
+export async function unpackZip(archivePath, targetDir, { signal } = {}) {
   const root = resolve(targetDir);
   let zip;
   let closed;
@@ -138,14 +138,14 @@ export async function unpackZip(archivePath, targetDir, { unwrapRoot = false, si
 
     // GitHub source ZIPs wrap repository contents in a single named directory.
     const [[firstName, firstIsDirectory]] = topLevels;
-    if (topLevels.size === 1 && firstIsDirectory && (unwrapRoot || /-[A-Za-z0-9]/u.test(firstName))) {
+    if (topLevels.size === 1 && firstIsDirectory) {
       return join(root, firstName);
     }
     return root;
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof ArchiveError) throw error;
-    throw new ArchiveError('ZIP tidak dapat dibaca. Pilih arsip ZIP GitHub yang valid.');
+    throw new ArchiveError('Arsip sumber GitHub tidak dapat dibaca.');
   } finally {
     if (zip) {
       closing = true;

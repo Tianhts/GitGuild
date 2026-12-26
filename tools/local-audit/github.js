@@ -1,6 +1,6 @@
 export function githubRepository(value) {
   const match = typeof value === 'string' && value.trim().match(
-    /^https:\/\/github\.com\/([a-z\d-]{1,39})\/([a-z\d_.-]{1,100})\/?$/i,
+    /^https:\/\/github\.com\/([a-z\d-]{1,39})\/([a-z\d_.-]{1,100})\/?(?:[?#].*)?$/i,
   );
   if (!match) return null;
   const [, owner, name] = match;

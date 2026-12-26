@@ -10,6 +10,7 @@ import { githubArchive, githubRepository } from './github.js';
 const runFile = promisify(execFile);
 const MAX_ZIP_BYTES = 25 * 1024 * 1024;
 const MAX_REPLAY_BYTES = 1024 * 1024;
+const MAX_REQUEST_BYTES = 2048;
 
 class AuditError extends Error {
   constructor(status, message) {
@@ -32,28 +33,22 @@ function send(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-async function readLimited(stream, limit, signal) {
+async function readLimited(stream, limit, limitMessage, signal) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of addAbortSignal(signal, stream).iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > limit) throw new AuditError(413, 'Ukuran input melebihi batas. Gunakan ZIP maksimal 25 MiB.');
+    if (bytes > limit) throw new AuditError(413, limitMessage);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, bytes);
 }
 
 async function getSource(request, signal) {
-  const type = request.headers['content-type']?.split(';', 1)[0];
-  if (type === 'application/zip') {
-    if (Number(request.headers['content-length']) > MAX_ZIP_BYTES) {
-      throw new AuditError(413, 'Gunakan ZIP maksimal 25 MiB.');
-    }
-    return { bytes: await readLimited(request, MAX_ZIP_BYTES, signal), repo: 'local/arsip-repo' };
-  }
-  if (type !== 'application/json') throw new AuditError(415, 'Pilih URL GitHub atau file ZIP.');
+  const type = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
+  if (type !== 'application/json') throw new AuditError(415, 'Masukkan URL repo GitHub publik.');
 
-  const input = await readLimited(request, 2048, signal);
+  const input = await readLimited(request, MAX_REQUEST_BYTES, 'URL repo terlalu panjang.', signal);
   let repo;
   try {
     repo = githubRepository(JSON.parse(input.toString('utf8'))?.repository);
@@ -67,24 +62,25 @@ async function getSource(request, signal) {
   try {
     response = await githubArchive(repo, downloadSignal);
   } catch {
-    throw new AuditError(502, 'GitHub tidak bisa dihubungi. Coba lagi atau pilih ZIP yang sudah diunduh.');
+    throw new AuditError(502, 'GitHub tidak bisa dihubungi. Periksa koneksi, lalu coba lagi.');
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    if (response.status === 404) throw new AuditError(404, 'Repo publik tidak ditemukan. Periksa URL atau unggah ZIP.');
-    throw new AuditError(502, 'Unduhan GitHub gagal. Coba pilih ZIP dari menu Code di GitHub.');
+    if (response.status === 404) throw new AuditError(404, 'Repo publik tidak ditemukan. Periksa URL dan visibilitasnya di GitHub.');
+    throw new AuditError(502, 'Snapshot GitHub gagal diunduh. Pastikan repo dapat dibuka dan memiliki branch default.');
   }
+  const archiveLimitMessage = 'Arsip GitHub melebihi 25 MiB. Pilih repo publik yang lebih kecil.';
   if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES) {
     await response.body.cancel();
-    throw new AuditError(413, 'Arsip GitHub melebihi 25 MiB. Pilih ZIP berisi bagian repo yang ingin diaudit.');
+    throw new AuditError(413, archiveLimitMessage);
   }
   const body = Readable.fromWeb(response.body);
   try {
-    return { bytes: await readLimited(body, MAX_ZIP_BYTES, downloadSignal), repo, fromGithub: true };
+    return { bytes: await readLimited(body, MAX_ZIP_BYTES, archiveLimitMessage, downloadSignal), repo };
   } catch (error) {
     body.destroy();
     if (error instanceof AuditError) throw error;
-    throw new AuditError(502, 'Unduhan GitHub terputus. Coba lagi atau pilih ZIP lokal.');
+    throw new AuditError(502, 'Unduhan GitHub terputus. Coba lagi.');
   }
 }
 
@@ -105,14 +101,14 @@ async function rustExecutable(workspace, signal) {
 }
 
 async function auditRequest(workspace, request, signal) {
-  const { bytes, repo, fromGithub } = await getSource(request, signal);
-  const scratch = await mkdtemp(join(tmpdir(), 'gitguild-upload-'));
+  const { bytes, repo } = await getSource(request, signal);
+  const scratch = await mkdtemp(join(tmpdir(), 'gitguild-audit-'));
   try {
-    const zip = join(scratch, 'upload.zip');
+    const zip = join(scratch, 'snapshot.zip');
     await writeFile(zip, bytes, { flag: 'wx' });
     let target;
     try {
-      target = await unpackZip(zip, join(scratch, 'source'), { unwrapRoot: fromGithub, signal });
+      target = await unpackZip(zip, join(scratch, 'source'), { signal });
     } catch (error) {
       if (error instanceof ArchiveError) throw new AuditError(422, error.message);
       throw error;
@@ -144,7 +140,7 @@ export function localAudit() {
       server.middlewares.use(async (request, response, next) => {
         if (request.url?.split('?', 1)[0] !== '/api/audit') return next();
         if (!localRequest(request)) return send(response, 403, { error: 'Audit hanya tersedia dari browser lokal.' });
-        if (request.method === 'GET') return send(response, 200, { available: true, maxZipBytes: MAX_ZIP_BYTES });
+        if (request.method === 'GET') return send(response, 200, { available: true });
         if (request.method !== 'POST' || request.headers['x-gitguild-audit'] !== '1') {
           return send(response, 405, { error: 'Mulai audit melalui formulir GitGuild.' });
         }

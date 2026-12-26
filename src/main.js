@@ -509,25 +509,13 @@ const auditForm = $('#audit-form');
 const auditStatus = $('#audit-status');
 const auditFields = $('#audit-fields');
 const auditRepository = $('#audit-repository');
-const auditZip = $('#audit-zip');
 const auditFallback = $('#audit-import-fallback');
 let auditRequest = null;
-let maxZipBytes = 0;
 
 function setAuditStatus(message, error = false) {
   auditStatus.dataset.error = String(error);
   auditStatus.hidden = !message;
   auditStatus.textContent = message;
-}
-
-function setAuditSource() {
-  const zip = $('#audit-source-zip').checked;
-  $('#audit-github-field').hidden = zip;
-  $('#audit-zip-field').hidden = !zip;
-  auditRepository.disabled = zip;
-  auditZip.disabled = !zip;
-  auditRepository.required = !zip;
-  auditZip.required = zip;
 }
 
 $('#audit-trigger').addEventListener('click', async () => {
@@ -540,16 +528,13 @@ $('#audit-trigger').addEventListener('click', async () => {
   try {
     const response = await fetch(auditEndpoint, { cache: 'no-store', signal: request.signal });
     const availability = await response.json();
-    if (!response.ok || availability?.available !== true || !Number.isSafeInteger(availability.maxZipBytes) || availability.maxZipBytes <= 0) {
+    if (!response.ok || availability?.available !== true) {
       throw new Error('Layanan audit lokal tidak tersedia.');
     }
     if (request.signal.aborted) return;
-    maxZipBytes = availability.maxZipBytes;
-    text('#audit-zip-hint', `Dari GitHub, pilih Code → Download ZIP. Maksimal ${number(maxZipBytes / 1024 / 1024)} MiB.`);
     auditForm.hidden = false;
-    setAuditSource();
     setAuditStatus('');
-    ($('#audit-source-zip').checked ? auditZip : auditRepository).focus();
+    auditRepository.focus();
   } catch {
     if (request.signal.aborted) return;
     setAuditStatus('Untuk menjalankan audit, buka GitGuild lewat npm.cmd run dev di komputer Anda. Anda juga bisa mengimpor events.jsonl.', true);
@@ -558,10 +543,6 @@ $('#audit-trigger').addEventListener('click', async () => {
     if (auditRequest === request) auditRequest = null;
   }
 });
-
-for (const input of auditForm.querySelectorAll('input[name="audit-source"]')) {
-  input.addEventListener('change', setAuditSource);
-}
 
 auditDialog.addEventListener('close', () => {
   if (auditDialog.open) return;
@@ -579,21 +560,18 @@ auditFallback.addEventListener('click', () => {
 auditForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (auditRequest || !$('#audit-confirm').checked) return;
-  const zip = $('#audit-source-zip').checked;
-  const file = zip ? auditZip.files[0] : null;
-  if (zip && (!file || !file.name.toLowerCase().endsWith('.zip') || file.size === 0 || file.size > maxZipBytes)) {
-    setAuditStatus(`Pilih file ZIP dengan isi maksimal ${number(maxZipBytes / 1024 / 1024)} MiB.`, true);
-    return;
-  }
   const request = new AbortController();
   auditRequest = request;
   auditFields.disabled = true;
   auditForm.setAttribute('aria-busy', 'true');
-  setAuditStatus(zip ? 'Mengirim ZIP ke audit lokal…' : 'Mengunduh snapshot dari GitHub dan menganalisisnya…');
+  setAuditStatus('Mengunduh snapshot dari GitHub dan menganalisisnya…');
   try {
-    const headers = { 'X-GitGuild-Audit': '1', 'Content-Type': zip ? 'application/zip' : 'application/json' };
-    const body = file || JSON.stringify({ repository: auditRepository.value.trim() });
-    const response = await fetch(auditEndpoint, { method: 'POST', headers, body, signal: request.signal });
+    const response = await fetch(auditEndpoint, {
+      method: 'POST',
+      headers: { 'X-GitGuild-Audit': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repository: auditRepository.value.trim() }),
+      signal: request.signal,
+    });
     const result = await response.json().catch(() => null);
     if (!response.ok || typeof result?.eventsJsonl !== 'string') {
       throw new Error(typeof result?.error === 'string' ? result.error : 'Layanan audit tidak mengirim hasil replay.');

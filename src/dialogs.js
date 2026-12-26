@@ -15,22 +15,12 @@ export const dialogs = `
     <h2 id="audit-title">Analisis repo</h2>
     <button type="button" class="icon-button close-dialog" aria-label="Tutup">${icon('close')}</button>
   </div>
-  <p id="audit-description">Pilih URL GitHub publik atau file ZIP. Selesai diaudit, hasilnya langsung masuk ke kantor 3D.</p>
+  <p id="audit-description">GitGuild mengaudit snapshot branch default repo GitHub publik dan memuat hasilnya ke kantor 3D.</p>
   <form id="audit-form" hidden>
     <fieldset id="audit-fields" class="audit-fields">
-      <fieldset class="audit-sources">
-        <legend class="sr-only">Sumber repo</legend>
-        <label><input name="audit-source" value="github" id="audit-source-github" type="radio" checked />${icon('github', 16)}<span>URL GitHub</span></label>
-        <label><input name="audit-source" value="zip" id="audit-source-zip" type="radio" />${icon('upload', 16)}<span>Upload ZIP</span></label>
-      </fieldset>
-      <label class="audit-field" id="audit-github-field" for="audit-repository">
+      <label class="audit-field" for="audit-repository">
         <span>URL repo GitHub publik</span>
         <input id="audit-repository" type="url" maxlength="300" placeholder="https://github.com/owner/repo" spellcheck="false" autocomplete="off" required />
-      </label>
-      <label class="audit-field" id="audit-zip-field" for="audit-zip" hidden>
-        <span>File ZIP source code</span>
-        <input id="audit-zip" type="file" accept=".zip,application/zip" aria-describedby="audit-zip-hint" disabled />
-        <small id="audit-zip-hint"></small>
       </label>
       <label class="audit-confirm" for="audit-confirm"><input id="audit-confirm" type="checkbox" required /><span>Saya memiliki izin untuk menganalisis repo ini.</span></label>
       <button type="submit" class="button primary" id="audit-submit">${icon('play', 16)}<span>Mulai analisis</span></button>

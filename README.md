@@ -17,7 +17,7 @@ Workspace `crates/` menyediakan audit lokal Rust dengan lima meja. Mulai audit l
 | Mission Architect | Blueprint Markdown dengan langkah, path yang terverifikasi, dan kriteria selesai |
 | Keluaran CLI | Sepuluh event v2, `analysis_state.json`, dan `MISSION_CHALLENGE.md` dalam satu direktori run |
 
-Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Audit dari browser lokal menerima URL GitHub publik dan arsip ZIP, lalu menjalankan CLI Rust. Gemini opsional masih direncanakan.
+Market Radar membundel `data/hn_jobs_snapshot.json` saat kompilasi. Audit dari browser lokal mengambil snapshot repo GitHub publik dari URL, lalu menjalankan CLI Rust. Gemini opsional masih direncanakan.
 
 ## Jalankan frontend
 
@@ -26,7 +26,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Buka alamat lokal yang dicetak Vite. Untuk audit, siapkan Cargo dari toolchain Rust, lalu klik **Analisis repo**. Masukkan URL HTTPS repo GitHub publik untuk mengambil snapshot branch default, atau pilih **Upload ZIP** hingga **25 MiB**. Konfirmasi izin, lalu klik **Mulai analisis**. Replay langsung dimuat di kantor 3D. [Langkah audit di browser](docs/INSTRUCT.md#audit-repo-dari-browser)
+Buka alamat lokal yang dicetak Vite. Untuk audit, siapkan Cargo dari toolchain Rust, lalu klik **Analisis repo**. Tempel URL HTTPS repo GitHub publik, konfirmasi izin, lalu klik **Mulai analisis**. Rust memeriksa snapshot branch default yang tersedia di GitHub. Replay langsung dimuat di kantor 3D. [Langkah audit di browser](docs/INSTRUCT.md#audit-repo-dari-browser)
 
 Audit ini berjalan di server pengembangan lokal tanpa akun. Di hosting statis, tersedia demo dan impor berkas replay.
 
@@ -54,7 +54,7 @@ Pilih `events.jsonl` dari direktori run yang tercetak melalui **Impor replay**. 
 ## Alur dan kontrak audit lokal
 
 ```text
-Folder lokal, repo GitHub publik, atau ZIP yang diizinkan
+Folder lokal atau repo GitHub publik yang diizinkan
   → Meja 1: NLOC/CCN + bukti test/CI/dependensi
   → Meja 2: Secret Sentry → temuan tersamarkan + hygiene + batas cakupan
   → Meja 3: Market Radar → pencocokan kata kunci pada snapshot lokal

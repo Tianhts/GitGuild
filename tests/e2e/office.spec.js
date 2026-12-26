@@ -121,6 +121,49 @@ test('impor v1 memetakan meja lama dan impor rusak mempertahankan hasil', async 
   await expect(page.locator('#metric-nloc')).toHaveText('120');
 });
 
+test('audit dimulai dari URL GitHub publik tanpa pemilih file', async ({ page }) => {
+  const repo = 'Tianhts/GitGuild';
+  const repository = `https://github.com/${repo}`;
+  const eventsJsonl = demoEvents.map(({ demo, data_kind, payload, ...event }) => {
+    const { demo: payloadDemo, ...localPayload } = payload;
+    return JSON.stringify({ ...event, repo, run_id: 'github-audit-fixture', payload: localPayload });
+  }).join('\n');
+  const submissions = [];
+
+  await page.route('**/api/audit', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: { available: true } });
+      return;
+    }
+    submissions.push({ method: request.method(), body: request.postDataJSON() });
+    await route.fulfill({ json: { eventsJsonl } });
+  });
+
+  await openOffice(page);
+  await page.getByRole('button', { name: 'Analisis repo', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Analisis repo', exact: true });
+  await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+  await dialog.locator('#audit-repository').fill(repository);
+  const permission = dialog.getByRole('checkbox');
+  const submit = dialog.getByRole('button', { name: 'Mulai analisis', exact: true });
+  await expect(permission).not.toBeChecked();
+  await expect(permission).toHaveAttribute('required', '');
+  await submit.click();
+  expect(submissions).toEqual([]);
+
+  await permission.check();
+  await submit.click();
+  await expect(page.locator('#repo-select')).toHaveValue('audit');
+  await expect(page.locator('#repo-select option:checked')).toHaveText(repo);
+  await expect(dialog).toBeHidden();
+  expect(submissions).toEqual([{ method: 'POST', body: { repository } }]);
+  await finishReplay(page, demoEvents.length);
+  await expect(page.getByText('AUDIT LOKAL', { exact: true })).toBeVisible();
+  const { filename, markdown } = evidence.mission_architect;
+  expect(await readDownload(page, 'Unduh .md', filename)).toBe(markdown);
+});
+
 test.describe('browser tanpa WebGL', () => {
   test.use({ allowUnavailableWebGL: true, viewport: { width: 390, height: 844 } });
 
