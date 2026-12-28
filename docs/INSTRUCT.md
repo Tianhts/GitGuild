@@ -52,6 +52,14 @@ cargo run --locked -p gitguild-cli -- audit --path crates/gitguild-cli/src --env
 
 `--env-file .env.local` juga dapat ditulis sebelum `audit`. Gunakan `--offline` untuk menjalankan aturan lokal ketika opsi konfigurasi diberikan. Saat ada temuan Sentry atau bukti belum cukup, CLI tetap memakai aturan. Cek `generation_mode` pada `synthesis` di `analysis_state.json`. Nilai `gemini` menandakan ada `ai_explanation` yang sudah divalidasi. Saat permintaan gagal, nilai tetap `template` dan `fallback_reason` menjelaskan penyebabnya. Data yang sama tersedia di event Gap Analyst.
 
+Jika perintah atau panel Gap Analyst menampilkan masalah koneksi, periksa akses HTTPS dari mesin yang menjalankan audit. Jalankan probe ini tanpa API key.
+
+```powershell
+curl.exe --max-time 10 -sS -o NUL -w '%{http_code}' https://generativelanguage.googleapis.com/
+```
+
+Kode HTTP menunjukkan host dapat dijangkau dari `curl`. Nilai `000` disertai pesan galat berarti probe belum menerima respons HTTP. Ulangi audit setelah koneksi tersedia untuk memeriksa akses key, model, dan kuota.
+
 ## Tes sebelum review
 
 Pilih cakupan sesuai perubahan. Kode replay, UI, dan konfigurasi frontend diperiksa dengan perintah berikut.

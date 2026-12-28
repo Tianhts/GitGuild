@@ -12,7 +12,8 @@ const FALLBACK = {
   evidence: 'Cakupan audit belum cukup untuk membuat ringkasan Gemini.',
   quota: 'Kuota Gemini tercapai. Hasil aturan audit tetap tersedia.',
   access: 'Akses atau model Gemini belum dapat digunakan. Periksa konfigurasi API.',
-  timeout: 'Gemini melewati batas waktu. Hasil aturan audit tetap tersedia.',
+  timeout: 'Permintaan ke Gemini melewati batas waktu. Periksa koneksi ke API Gemini dan coba lagi.',
+  connection: 'Koneksi ke API Gemini gagal. Periksa akses HTTPS ke generativelanguage.googleapis.com.',
   unavailable: 'Gemini belum menghasilkan ringkasan yang dapat digunakan. Hasil aturan audit tetap tersedia.',
 };
 
@@ -86,8 +87,9 @@ function readSummary(result, key) {
 async function askGemini(config, evidence, signal, fetcher) {
   const deadline = AbortSignal.timeout(15000);
   const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  let response;
   try {
-    const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${config.name}:generateContent`, {
+    response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${config.name}:generateContent`, {
       method: 'POST',
       redirect: 'error',
       signal: requestSignal,
@@ -111,6 +113,11 @@ async function askGemini(config, evidence, signal, fetcher) {
         },
       }),
     });
+  } catch {
+    return { fallback_reason: deadline.aborted ? FALLBACK.timeout : FALLBACK.connection };
+  }
+
+  try {
     if (!response.ok || !response.body) {
       await response.body?.cancel();
       if (response.status === 429) return { fallback_reason: FALLBACK.quota };

@@ -99,6 +99,22 @@ test('Gemini quota failure keeps deterministic results with a safe status', asyn
   assert.ok(!output.includes(errorBody));
 });
 
+test('Gemini connection failure gives a safe diagnostic without changing the mission', async () => {
+  const input = replayWith();
+  const privateError = 'private transport details';
+  const output = await explainAudit(input, {
+    ...config,
+    fetcher: async () => { throw new TypeError(privateError); },
+  });
+  const original = parseEvents(input);
+  const events = parseEvents(output);
+  const gap = events[2].payload;
+  assert.match(gap.fallback_reason, /Koneksi ke API Gemini gagal/);
+  assert.deepEqual(gap, { ...original[2].payload, fallback_reason: gap.fallback_reason });
+  assert.deepEqual(events[3], original[3]);
+  assert.ok(!output.includes(privateError));
+});
+
 test('untrusted Gemini output falls back for large, linked, or credential-like responses', async () => {
   const leakedKey = `ghp_${'x'.repeat(36)}`;
   for (const [rejectedText, fetcher] of [

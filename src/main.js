@@ -201,12 +201,9 @@ function updateMissionAi(payload = {}) {
   $('#mission-ai').hidden = !explanation;
   text('#mission-ai-text', explanation || '');
 
-  const fallback = !explanation && Boolean(payload.fallback_reason);
+  const fallback = explanation ? '' : payload.fallback_reason?.replace(/\s+/g, ' ').trim().slice(0, 240);
   $('#mission-ai-status').hidden = !fallback;
-  const fallbackMessage = payload.priority === 'security'
-    ? 'Ringkasan Gemini dilewati untuk prioritas keamanan. Ikuti misi dari aturan audit.'
-    : 'Ringkasan Gemini tidak tersedia. Hasil ini memakai aturan audit.';
-  text('#mission-ai-status', fallback ? fallbackMessage : '');
+  text('#mission-ai-status', fallback || '');
   return Boolean(explanation);
 }
 

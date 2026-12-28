@@ -1,8 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { test as base, expect } from '@playwright/test';
 
-const demoEvents = (await readFile(new URL('../../public/demo/python-api.jsonl', import.meta.url), 'utf8'))
-  .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+async function readDemoEvents(filename) {
+  const replay = await readFile(new URL(`../../public/demo/${filename}`, import.meta.url), 'utf8');
+  return replay.trim().split(/\r?\n/).map((line) => JSON.parse(line));
+}
+
+const demoEvents = await readDemoEvents('python-api.jsonl');
 const evidence = Object.fromEntries(demoEvents
   .filter((event) => event.status === 'SUCCESS')
   .map((event) => [event.agent_id, event.payload]));
@@ -125,8 +129,7 @@ test('URL repo terlihat dan ringkasan Gemini hanya diminta setelah dipilih', asy
   const repo = 'Tianhts/GitGuild';
   const repository = `https://github.com/${repo}`;
   const aiExplanation = 'Fokus awal pada bukti pengujian untuk alur inti yang paling sering digunakan.';
-  const fixture = (await readFile(new URL('../../public/demo/typescript-service.jsonl', import.meta.url), 'utf8'))
-    .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+  const fixture = await readDemoEvents('typescript-service.jsonl');
   const eventsJsonl = fixture.map(({ demo, data_kind, payload, ...event }) => {
     const { demo: payloadDemo, ...localPayload } = payload;
     if (event.agent_id === 'gap_analyst' && event.status === 'SUCCESS') {
@@ -177,6 +180,37 @@ test('URL repo terlihat dan ringkasan Gemini hanya diminta setelah dipilih', asy
   await expect(page.getByText(aiExplanation, { exact: true })).toBeVisible();
   const { filename, markdown } = fixture.find(event => event.agent_id === 'mission_architect' && event.status === 'SUCCESS').payload;
   expect(await readDownload(page, 'Unduh .md', filename)).toBe(markdown);
+});
+
+test('replay menjelaskan alasan fallback Gemini dan menampilkan misi berbasis aturan', async ({ page }) => {
+  const fixture = await readDemoEvents('typescript-service.jsonl');
+  const mission = fixture.find(event => event.agent_id === 'gap_analyst' && event.status === 'SUCCESS').payload.actionable_mission;
+  const fallbackReplay = fixture.map((event) => {
+    if (event.agent_id !== 'gap_analyst' || event.status !== 'SUCCESS') return event;
+    return { ...event, payload: {
+      ...event.payload,
+      generation_mode: 'template',
+      fallback_reason: '  Kuota Gemini tercapai.\n   Hasil aturan audit tetap tersedia.  ',
+    } };
+  });
+  await openOffice(page);
+  const input = page.locator('#import-file');
+  await input.setInputFiles({
+    name: 'gemini-fallback.jsonl',
+    mimeType: 'application/jsonl',
+    buffer: Buffer.from(fallbackReplay.map((event) => JSON.stringify(event)).join('\n')),
+  });
+  await expect(page.locator('#repo-select')).toHaveValue('imported');
+  await finishReplay(page, fallbackReplay.length);
+  await expect(page.locator('#mission-ai-status')).toHaveJSProperty('textContent', 'Kuota Gemini tercapai. Hasil aturan audit tetap tersedia.');
+  await expect(page.locator('#mission-ai')).toBeHidden();
+  await expect(page.locator('#mission-mode')).toHaveText('TEMPLATE');
+  await expect(page.locator('#mission-text')).toHaveText(mission);
+
+  await page.locator('#repo-select').selectOption('demo/python-api.jsonl');
+  await expect(page.getByRole('slider', { name: 'Posisi event replay' })).toBeEnabled();
+  await finishReplay(page, demoEvents.length);
+  await expect(page.locator('#mission-ai-status')).toBeHidden();
 });
 
 test.describe('browser tanpa WebGL', () => {
