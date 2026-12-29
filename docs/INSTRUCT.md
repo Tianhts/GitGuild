@@ -102,7 +102,7 @@ Di **Settings → Build**, cocokkan pengaturan proyek Git-integrated dengan chec
 
 Jika situs tampak tertinggal, cocokkan SHA pada deployment **Production** dengan commit terbaru di `main`. Jika commit sudah tercatat sebagai gagal, buka log build lalu ulangi deployment tersebut setelah memperbaiki penyebabnya. Jika commit belum tercatat, periksa akses integrasi Git, pengaturan branch produksi, dan build watch paths. Perubahan pada preview branch memiliki URL terpisah. [Troubleshooting build Cloudflare](https://developers.cloudflare.com/pages/configuration/git-integration/troubleshooting/)
 
-Footer situs menampilkan **Build** dengan SHA pendek dan tautan ke commit GitHub. Untuk memeriksa SHA lengkap, bandingkan `sha` pada endpoint publik dengan `origin/main`. Build menggunakan SHA checkout Cloudflare Pages, GitHub Actions, atau Git lokal. Jika respons berupa HTML, deployment yang aktif belum menyediakan penanda versi.
+Footer situs menampilkan **Build** dengan SHA pendek dan tautan ke commit GitHub. Untuk memeriksa SHA lengkap, bandingkan `sha` pada endpoint publik dengan `origin/main`. Build menggunakan SHA checkout Cloudflare Pages, GitHub Actions, atau Git lokal. Cloudflare bisa mengirim halaman `index.html` dengan HTTP 200 jika `/version.json` tidak tersedia. Jika log menyebut respons HTML, cocokkan commit deployment aktif dan periksa apakah build mengunggah `dist/version.json`. [Fallback halaman statis Cloudflare](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)
 
 ```powershell
 git ls-remote origin refs/heads/main

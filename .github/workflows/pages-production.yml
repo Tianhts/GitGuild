@@ -49,28 +49,40 @@ jobs:
           node --input-type=module <<'NODE'
           import { setTimeout as delay } from 'node:timers/promises';
 
-          const expected = process.env.GITHUB_SHA;
+          const { GITHUB_SHA: expected, GITHUB_REPOSITORY: repository } = process.env;
           const url = new URL('https://gitguild.pages.dev/version.json');
           const attempts = 12;
+          let lastFailure;
 
           for (let attempt = 1; attempt <= attempts; attempt += 1) {
             try {
               url.searchParams.set('check', String(Date.now()));
               const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
               if (!response.ok) throw new Error(`HTTP ${response.status}`);
-              const version = await response.json().catch(() => null);
-              if (version?.sha === expected && version.repository === process.env.GITHUB_REPOSITORY) {
-                console.log(`Cloudflare Pages is serving ${expected}.`);
-                process.exit(0);
+              if (response.headers.get('content-type')?.toLowerCase().startsWith('text/html')) {
+                throw new Error(`HTTP ${response.status} returned HTML for /version.json. Check whether the active deployment includes the generated file.`);
               }
-              const deployed = /^[0-9a-f]{40}$/.test(version?.sha) ? version.sha : 'no deployment SHA';
-              console.log(`Attempt ${attempt}/${attempts}: ${deployed}.`);
+              const version = await response.json().catch(() => {
+                throw new Error('/version.json contains invalid JSON.');
+              });
+              if (!/^[0-9a-f]{40}$/.test(version?.sha)) {
+                throw new Error('/version.json is missing a valid commit SHA.');
+              }
+              if (version.repository !== repository) {
+                throw new Error(`The repository in /version.json does not match ${repository}.`);
+              }
+              if (version.sha !== expected) {
+                throw new Error(`Production serves ${version.sha}. Expected ${expected}.`);
+              }
+              console.log(`Cloudflare Pages is serving ${expected}.`);
+              process.exit(0);
             } catch (error) {
-              console.log(`Attempt ${attempt}/${attempts}: ${error.message}.`);
+              lastFailure = error.message;
+              console.log(`Attempt ${attempt}/${attempts} — ${lastFailure}`);
             }
             if (attempt < attempts) await delay(15000);
           }
 
-          console.error(`Cloudflare Pages has not published ${expected}. Check the gitguild production deployment in Cloudflare.`);
+          console.error(`Unable to verify Cloudflare Pages production for ${expected}. ${lastFailure} Check the Production deployment and build log in Cloudflare.`);
           process.exitCode = 1;
           NODE
