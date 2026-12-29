@@ -154,6 +154,7 @@ main { padding-top: 30px; }
 .trust-note { width: 100%; padding: 3px 10px; }
 .trust-note p { font-size: 10px; }
 .page-footer { font-size: 10px; padding-top: 28px; }
+.page-footer a { color: var(--accent); font-size: 11px; text-underline-offset: 2px; white-space: nowrap; }
 .toast { font-size: 12px; }
 .workflow-list p, .tool-list p, .app-dialog > p { font-size: 12px; }
 .app-dialog { width: min(620px, calc(100vw - 32px)); }

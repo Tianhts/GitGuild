@@ -87,7 +87,7 @@ Market Radar memakai snapshot ilustratif dari `data/hn_jobs_snapshot.json` yang 
 
 ## Build dan verifikasi hosting
 
-`npm.cmd run build` menghasilkan aset statis di `dist/`. Uji build lokal dengan `npm.cmd run preview` atau Playwright. **Verify frontend** di GitHub menguji build. Status penerbitan untuk [gitguild.pages.dev](https://gitguild.pages.dev/) tersedia di Cloudflare Pages, di tab **Deployments** proyek `gitguild`.
+`npm.cmd run build` menghasilkan aset statis di `dist/`. Uji build lokal dengan `npm.cmd run preview` atau Playwright. **Verify frontend** di GitHub menguji build. Setelah push ke `main`, **Check Cloudflare production** memeriksa apakah [gitguild.pages.dev](https://gitguild.pages.dev/) sudah menyajikan SHA commit tersebut. Tab **Deployments** proyek `gitguild` di Cloudflare Pages menyimpan status dan log penerbitan.
 
 Di **Settings → Build**, cocokkan pengaturan proyek Git-integrated dengan checkout ini. [Integrasi Git Cloudflare](https://developers.cloudflare.com/pages/configuration/git-integration/) · [Pengaturan build](https://developers.cloudflare.com/pages/configuration/build-configuration/)
 
@@ -98,16 +98,18 @@ Di **Settings → Build**, cocokkan pengaturan proyek Git-integrated dengan chec
 | Root directory | Kosong agar build berjalan dari root repo |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
-| Node.js | 22.12 atau lebih baru |
+| Node.js | Ikuti `.node-version`. Jika ada override `NODE_VERSION` di Cloudflare, samakan dengan file tersebut |
 
 Jika situs tampak tertinggal, cocokkan SHA pada deployment **Production** dengan commit terbaru di `main`. Jika commit sudah tercatat sebagai gagal, buka log build lalu ulangi deployment tersebut setelah memperbaiki penyebabnya. Jika commit belum tercatat, periksa akses integrasi Git, pengaturan branch produksi, dan build watch paths. Perubahan pada preview branch memiliki URL terpisah. [Troubleshooting build Cloudflare](https://developers.cloudflare.com/pages/configuration/git-integration/troubleshooting/)
 
-Sebagai pemeriksaan cepat, bandingkan nama `assets/index-*.js` pada `dist/index.html` dengan HTML yang disajikan situs. Nama aset saja tidak mengidentifikasi commit secara pasti, jadi gunakan SHA di Cloudflare sebagai acuan deployment.
+Footer situs menampilkan **Build** dengan SHA pendek dan tautan ke commit GitHub. Untuk memeriksa SHA lengkap, bandingkan `sha` pada endpoint publik dengan `origin/main`. Build menggunakan SHA checkout Cloudflare Pages, GitHub Actions, atau Git lokal. Jika respons berupa HTML, deployment yang aktif belum menyediakan penanda versi.
 
 ```powershell
-Select-String -Path dist/index.html -Pattern 'assets/index-.*\.js'
-curl.exe --fail --silent --show-error -H 'Cache-Control: no-cache' https://gitguild.pages.dev/ | Select-String 'assets/index-.*\.js'
+git ls-remote origin refs/heads/main
+curl.exe --fail --silent --show-error https://gitguild.pages.dev/version.json
 ```
+
+Jika integrasi Git tidak memublikasikan build, **Actions → Check Cloudflare production → Run workflow** di branch `main` memiliki pilihan `publish` untuk mengunggah `dist/` ke proyek `gitguild`. Tambahkan `CLOUDFLARE_ACCOUNT_ID` dan `CLOUDFLARE_API_TOKEN` sebagai Actions secrets. Token memerlukan izin **Cloudflare Pages Edit** untuk akun proyek. Gunakan unggah manual saat build otomatis tidak sedang berjalan. [Panduan unggah Cloudflare](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 
 Pada Cloudflare Pages, uji perubahan UI lewat demo dan **Impor replay**. Untuk melihat pesan fallback Gemini, impor replay dengan `fallback_reason` pada event Gap Analyst. Audit repo GitHub dan panggilan Gemini menggunakan `/api/audit` di server Vite lokal. Menjalankan alur itu di situs publik memerlukan backend yang dihosting.
 

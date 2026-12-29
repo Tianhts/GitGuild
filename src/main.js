@@ -12,6 +12,15 @@ const $ = (selector) => document.querySelector(selector);
 const base = import.meta.env.BASE_URL;
 document.getElementById('app').innerHTML = layout;
 
+const build = __DEVRADAR_BUILD__;
+if (build) {
+  const buildLink = $('#deployment-build');
+  buildLink.href = `https://github.com/${build.repository}/commit/${build.sha}`;
+  buildLink.textContent = `Build ${build.sha.slice(0, 7)}`;
+  buildLink.title = `Commit ${build.sha}`;
+  buildLink.hidden = false;
+}
+
 let office = null;
 let desks = {};
 let animationId;

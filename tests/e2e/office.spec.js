@@ -50,9 +50,17 @@ async function readDownload(page, buttonName, filename) {
   return readFile(await download.path(), 'utf8');
 }
 
-test('kantor publik merender lima meja dan dapat dijeda', async ({ page }) => {
+test('kantor publik merender lima meja dan dapat dijeda', async ({ page, request }) => {
   await openOffice(page);
   await expect(page.getByText('Akses publik · tanpa login')).toBeVisible();
+  const versionResponse = await request.get('/version.json');
+  expect(versionResponse.ok()).toBe(true);
+  const { repository, sha } = await versionResponse.json();
+  expect(sha).toMatch(/^[a-f0-9]{40}$/);
+  const buildLink = page.getByRole('link', { name: `Build ${sha.slice(0, 7)}` });
+  await expect(buildLink).toBeVisible();
+  await expect(buildLink).toHaveAttribute('href', `https://github.com/${repository}/commit/${sha}`);
+  await expect(buildLink).toHaveAttribute('title', `Commit ${sha}`);
   await expect(page.getByRole('button', { name: /^Fokus ke meja / })).toHaveCount(5);
   const canvas = page.locator('#scene-container canvas');
   await expect(canvas).toBeVisible();
@@ -76,6 +84,7 @@ test('kantor publik merender lima meja dan dapat dijeda', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(canvas).toBeVisible();
+  await expect(buildLink).toBeVisible();
 });
 
 test('10 event demo mengisi kelima tahap dan menyediakan blueprint yang sama dengan fixture', async ({ page }) => {

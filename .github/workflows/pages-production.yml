@@ -1,0 +1,76 @@
+name: Check Cloudflare production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload dist to Cloudflare Pages before checking production
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitguild-pages-production
+  cancel-in-progress: true
+
+jobs:
+  production:
+    if: github.repository == 'Tianhts/GitGuild' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Build and test the upload
+        if: inputs.publish
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Publish to Cloudflare Pages
+        if: inputs.publish
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=gitguild --branch=main --commit-hash=${{ github.sha }}
+
+      - name: Check the production commit
+        run: |
+          node --input-type=module <<'NODE'
+          import { setTimeout as delay } from 'node:timers/promises';
+
+          const expected = process.env.GITHUB_SHA;
+          const url = new URL('https://gitguild.pages.dev/version.json');
+          const attempts = 12;
+
+          for (let attempt = 1; attempt <= attempts; attempt += 1) {
+            try {
+              url.searchParams.set('check', String(Date.now()));
+              const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+              const version = await response.json().catch(() => null);
+              if (version?.sha === expected && version.repository === process.env.GITHUB_REPOSITORY) {
+                console.log(`Cloudflare Pages is serving ${expected}.`);
+                process.exit(0);
+              }
+              const deployed = /^[0-9a-f]{40}$/.test(version?.sha) ? version.sha : 'no deployment SHA';
+              console.log(`Attempt ${attempt}/${attempts}: ${deployed}.`);
+            } catch (error) {
+              console.log(`Attempt ${attempt}/${attempts}: ${error.message}.`);
+            }
+            if (attempt < attempts) await delay(15000);
+          }
+
+          console.error(`Cloudflare Pages has not published ${expected}. Check the gitguild production deployment in Cloudflare.`);
+          process.exitCode = 1;
+          NODE

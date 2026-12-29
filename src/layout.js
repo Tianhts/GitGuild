@@ -69,7 +69,7 @@ export const layout = `
         <div class="trust-note">${icon('shield', 17)}<p>Audit membaca kode secara statis.<br>Tanpa menjalankan kode repositori.</p></div>
       </aside>
     </div>
-    <footer class="page-footer"><span>DevRadar Office <span class="footer-separator">/</span> Built for your next move.</span><span><i></i>Demo publik · tanpa login</span></footer>
+    <footer class="page-footer"><span>DevRadar Office <span class="footer-separator">/</span> Built for your next move.</span><span><i></i>Demo publik · tanpa login <a id="deployment-build" hidden></a></span></footer>
   </main>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
